@@ -5,7 +5,8 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
   return (
     <div className="min-h-[80dvh] grid place-items-center">
       <div className="w-full max-w-sm bg-navy text-white rounded-3xl p-7">
-        <div className="grid place-items-center w-14 h-14 rounded-full bg-r5red font-display font-extrabold text-2xl">R5</div>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/escut.png" alt="Room5" width={64} height={64} className="w-16 h-16" />
         <h1 className="font-display font-extrabold text-4xl uppercase mt-4">Room 5</h1>
         <p className="text-soft text-sm">Entra amb el teu correu. T&apos;enviarem un enllaç per accedir, sense contrasenya.</p>
         {sp.sent ? (

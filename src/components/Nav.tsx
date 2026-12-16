@@ -40,10 +40,11 @@ export function Nav({ isStaff, name }: { isStaff: boolean; name: string }) {
       {/* Ordinador i tauleta gran: barra lateral */}
       <aside className="hidden md:flex w-60 shrink-0 flex-col gap-1 bg-navy text-white px-4 py-6 sticky top-0 h-dvh">
         <div className="flex items-center gap-3 px-2 pb-6">
-          <div className="grid place-items-center w-11 h-11 rounded-full bg-r5red font-display font-extrabold text-xl">R5</div>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/escut.png" alt="" width={48} height={48} className="w-12 h-12" />
           <div>
             <div className="font-display font-extrabold text-2xl leading-none uppercase">Room 5</div>
-            <div className="text-xs text-soft mt-1">Club Esportiu · Manresa</div>
+            <div className="text-[11px] text-soft mt-1 whitespace-nowrap">Club Esportiu · Manresa</div>
           </div>
         </div>
         {tabs.map((t) => (

@@ -15,9 +15,8 @@ export function Splash() {
   return (
     <div aria-hidden="true" className={`r5-splash fixed inset-0 z-[100] bg-navy text-white flex flex-col items-center justify-center gap-5 transition-opacity duration-500 ${hide ? "opacity-0 pointer-events-none" : "opacity-100"}`}>
       <div className="absolute w-[70vmin] h-[70vmin] rounded-full bg-r5red/20 blur-3xl" />
-      <div className="relative r5-splash-logo w-28 h-28 rounded-full bg-r5red grid place-items-center shadow-[0_0_0_6px_rgba(255,255,255,.08)]">
-        <span className="font-display font-extrabold text-5xl tracking-tight">R5</span>
-      </div>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/escut.png" alt="" width={160} height={160} className="relative r5-splash-logo w-40 h-40 drop-shadow-[0_10px_30px_rgba(0,0,0,.45)]" />
       <div className="relative text-center">
         <div className="font-display font-extrabold text-5xl uppercase leading-none tracking-wide">Room 5</div>
         <div className="mt-2 text-xs font-semibold uppercase tracking-[.3em] text-soft">Club Esportiu · Manresa</div>
