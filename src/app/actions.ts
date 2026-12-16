@@ -53,6 +53,7 @@ export async function updateMemberAction(form: FormData) {
   await repo.updateMember(String(form.get("id")), {
     plan_id: plan || null,
     extra_credits: Number(form.get("extra_credits") ?? 0),
+    role: form.get("staff") === "on" ? "staff" : "soci",
   });
   revalidatePath("/admin/socis");
 }

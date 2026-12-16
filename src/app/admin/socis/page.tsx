@@ -59,6 +59,9 @@ export default async function AdminSocis() {
             <label className="text-xs text-muted flex items-center gap-1">Soltes
               <input name="extra_credits" type="number" min={0} defaultValue={m.extra_credits} className="w-16 h-10 rounded-xl border border-slate-300 px-2 text-sm" />
             </label>
+            <label className="text-xs text-muted flex items-center gap-1" title="Pot entrar a Admin: carregar WOD, horari, socis">
+              <input type="checkbox" name="staff" defaultChecked={m.role === "staff"} className="accent-r5red w-4 h-4" /> Staff
+            </label>
             <button className="h-10 px-3 rounded-xl bg-navy text-white text-sm font-semibold">Desar</button>
           </form>
         ))}
