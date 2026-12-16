@@ -9,6 +9,7 @@ const ICONS: Record<string, string> = {
   wod: "M6 7v10M18 7v10M3 9v6M21 9v6M6 12h12",
   user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 4-6 8-6s8 2 8 6",
   admin: "M4 21V10M10 21V4M16 21v-7M22 21H2",
+  coach: "M9 4h6v3H9zM7 5H5v16h14V5h-2M9 12l2 2 4-4",
 };
 
 const TABS = [
@@ -28,7 +29,10 @@ function Icon({ d, className }: { d: string; className?: string }) {
 
 export function Nav({ isStaff, name }: { isStaff: boolean; name: string }) {
   const path = usePathname();
-  const tabs = isStaff ? [...TABS, { href: "/admin", label: "Admin", icon: "admin" }] : TABS;
+  const coach = { href: "/entrenador", label: "Entrenador", icon: "coach" };
+  const tabs = isStaff ? [...TABS, coach, { href: "/admin", label: "Admin", icon: "admin" }] : TABS;
+  // Al mòbil: Inici, Reserves, WOD, Entrenador, Perfil (l'Admin complet s'obre des d'Entrenador)
+  const mobileTabs = isStaff ? [TABS[0], TABS[1], TABS[2], coach, TABS[3]] : TABS;
   const active = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
 
   return (
@@ -55,9 +59,9 @@ export function Nav({ isStaff, name }: { isStaff: boolean; name: string }) {
 
       {/* Mòbil: barra inferior */}
       <nav className="md:hidden fixed bottom-0 inset-x-0 z-20 bg-white border-t border-slate-200 flex justify-around pb-[env(safe-area-inset-bottom)]">
-        {tabs.map((t) => (
+        {mobileTabs.map((t) => (
           <Link key={t.href} href={t.href}
-            className={`flex flex-col items-center gap-0.5 py-2 px-3 text-[11px] font-semibold ${active(t.href) ? "text-r5red" : "text-muted"}`}>
+            className={`flex flex-col items-center gap-0.5 py-2 px-2 min-w-0 flex-1 text-[11px] font-semibold ${active(t.href) || (t.href === "/entrenador" && path.startsWith("/admin")) ? "text-r5red" : "text-muted"}`}>
             <Icon d={ICONS[t.icon]} />{t.label}
           </Link>
         ))}

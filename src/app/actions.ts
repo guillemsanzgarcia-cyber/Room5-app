@@ -285,3 +285,59 @@ export async function bookManyAction(sessionIds: string[]): Promise<ActionResult
   revalidatePath("/", "layout");
   return { ok: true, message: done === 1 ? "Reserva feta! 💪" : `${done} franges reservades (${done * 30} min) 💪` };
 }
+
+// ---------------------------------------------------------------- entrenador
+
+export async function markAction(bookingId: string, attended: boolean | null): Promise<ActionResult> {
+  await requireStaff();
+  const err = await repo.staffMark(bookingId, attended);
+  return err ? { ok: false, message: err } : { ok: true, message: "" };
+}
+
+export async function staffAddAction(userId: string, sessionId: string): Promise<ActionResult> {
+  await requireStaff();
+  const err = await repo.staffAdd(userId, sessionId);
+  revalidatePath("/", "layout");
+  return err ? { ok: false, message: err } : { ok: true, message: "Apuntat ✔" };
+}
+
+export async function staffRemoveAction(bookingId: string): Promise<ActionResult> {
+  await requireStaff();
+  const err = await repo.staffRemove(bookingId);
+  revalidatePath("/", "layout");
+  return err ? { ok: false, message: err } : { ok: true, message: "Tret de la classe. Se li ha tornat la sessió." };
+}
+
+export async function memberQuickAction(id: string, fields: { active?: boolean; plan_id?: string | null; extra_credits?: number; role?: "soci" | "staff" }): Promise<ActionResult> {
+  await requireStaff();
+  const err = await repo.updateMember(id, fields);
+  revalidatePath("/", "layout");
+  return err ? { ok: false, message: err } : { ok: true, message: "Desat ✔" };
+}
+
+export async function inviteAction(form: FormData): Promise<ActionResult> {
+  await requireStaff();
+  const plan = String(form.get("plan_id") ?? "");
+  const err = await repo.addInvite({
+    email: String(form.get("email") ?? ""),
+    full_name: String(form.get("full_name") ?? ""),
+    phone: String(form.get("phone") ?? "").trim() || null,
+    plan_id: plan || null,
+  });
+  revalidatePath("/", "layout");
+  return err ? { ok: false, message: err } : { ok: true, message: "Alta preparada. Quan entri amb aquest correu ja tindrà la tarifa." };
+}
+
+export async function deleteInviteAction(email: string): Promise<ActionResult> {
+  await requireStaff();
+  await repo.deleteInvite(email);
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Alta esborrada" };
+}
+
+export async function clockAction(): Promise<ActionResult> {
+  await requireStaff();
+  const err = await repo.clockToggle();
+  revalidatePath("/", "layout");
+  return err ? { ok: false, message: err } : { ok: true, message: "" };
+}

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { getAttendees, getSessions } from "@/lib/repo";
 import { dayLabel, hhmm, madridDate } from "@/lib/time";
 
@@ -30,6 +31,7 @@ export default async function AdminHome() {
             <div className="mt-3 text-sm text-muted">
               {people.length ? people.join(", ") : "Cap reserva feta des de l'app encara."}
             </div>
+            <Link href={`/entrenador/classe/${s.id}`} className="mt-3 inline-grid place-items-center h-10 px-4 rounded-xl bg-navy text-white text-sm font-semibold">Passar llista →</Link>
           </details>
         ))}
       </div>

@@ -4,7 +4,7 @@ import { cache } from "react";
 import { CLASS_TYPES, DEMO_USER_ID, PLANS, demo, demoGenerateWeek, demoId } from "./demo";
 import { DEMO_MODE, supabaseServer } from "./supabase";
 import { addDays, madridDate, madridToDate } from "./time";
-import type { Activity, BoardRow, ClassType, Me, Member, Notice, Plan, Pr, Session, SessionInput, Stats, TemplateRow, Wod } from "./types";
+import type { Activity, BoardRow, ClassType, ClockIn, Invite, Me, Member, RosterRow, Notice, Plan, Pr, Session, SessionInput, Stats, TemplateRow, Wod } from "./types";
 
 // ---------------------------------------------------------------- lectura
 
@@ -161,9 +161,9 @@ export async function getWods(day: string): Promise<Wod[]> {
 }
 
 export async function getMembers(): Promise<Member[]> {
-  if (DEMO_MODE) return demo().members;
+  if (DEMO_MODE) { const d = demo(); return d.members.map((m) => ({ ...m, phone: d.phones[m.id] ?? null })); }
   const sb = await supabaseServer();
-  const { data } = await sb.from("profiles").select("id, full_name, plan_id, role, extra_credits, active").order("full_name");
+  const { data } = await sb.from("profiles").select("id, full_name, plan_id, role, extra_credits, active, email, phone").order("full_name");
   return data ?? [];
 }
 
@@ -598,5 +598,136 @@ export async function updateMyProfile(full_name: string, phone: string): Promise
   const sb = await supabaseServer();
   const { data: auth } = await sb.auth.getUser();
   const { error } = await sb.from("profiles").update({ full_name, phone: phone || null }).eq("id", auth.user?.id ?? "");
+  return error ? error.message : null;
+}
+
+// ---------------------------------------------------------------- entrenador
+
+/** Llista d'una classe per passar llista */
+export async function getRoster(sessionId: string): Promise<RosterRow[]> {
+  if (DEMO_MODE) {
+    const d = demo();
+    return d.bookings
+      .filter((b) => b.session_id === sessionId && b.status !== "cancel·lada")
+      .map((b) => {
+        const m = d.members.find((x) => x.id === b.user_id);
+        return {
+          booking_id: b.id, user_id: b.user_id, full_name: m?.full_name ?? "?",
+          plan_name: PLANS.find((p) => p.id === m?.plan_id)?.name ?? null,
+          attended: b.attended ?? null, used_extra: b.used_extra,
+        };
+      })
+      .sort((a, b) => a.full_name.localeCompare(b.full_name));
+  }
+  const sb = await supabaseServer();
+  const { data } = await sb.rpc("class_roster", { p_session: sessionId });
+  return (data ?? []) as RosterRow[];
+}
+
+export async function staffAdd(userId: string, sessionId: string): Promise<string | null> {
+  if (DEMO_MODE) {
+    const d = demo();
+    const ses = d.sessions.find((x) => x.id === sessionId);
+    if (!ses || ses.cancelled) return "Aquesta classe no existeix o s'ha anul·lat";
+    if (d.bookings.some((b) => b.session_id === sessionId && b.user_id === userId && b.status !== "cancel·lada")) return "Ja està apuntat";
+    const m = d.members.find((x) => x.id === userId);
+    if (!m) return "Soci no trobat";
+    d.bookings.push({ id: `b${Date.now()}`, session_id: sessionId, user_id: userId, status: "reservada", used_extra: false,
+      attended: new Date(ses.starts_at) <= new Date() ? true : null });
+    return null;
+  }
+  const sb = await supabaseServer();
+  const { error } = await sb.rpc("staff_add", { p_user: userId, p_session: sessionId });
+  return error ? error.message : null;
+}
+
+export async function staffRemove(bookingId: string): Promise<string | null> {
+  if (DEMO_MODE) {
+    const d = demo();
+    const b = d.bookings.find((x) => x.id === bookingId);
+    if (!b) return "Reserva no trobada";
+    b.status = "cancel·lada";
+    if (b.used_extra) { const m = d.members.find((x) => x.id === b.user_id); if (m) m.extra_credits++; }
+    return null;
+  }
+  const sb = await supabaseServer();
+  const { error } = await sb.rpc("staff_remove", { p_booking: bookingId });
+  return error ? error.message : null;
+}
+
+export async function staffMark(bookingId: string, attended: boolean | null): Promise<string | null> {
+  if (DEMO_MODE) {
+    const b = demo().bookings.find((x) => x.id === bookingId);
+    if (b) b.attended = attended;
+    return null;
+  }
+  const sb = await supabaseServer();
+  const { error } = await sb.rpc("staff_mark", { p_booking: bookingId, p_attended: attended });
+  return error ? error.message : null;
+}
+
+export async function getInvites(): Promise<Invite[]> {
+  if (DEMO_MODE) return demo().invites;
+  const sb = await supabaseServer();
+  const { data } = await sb.from("invites").select("email, full_name, phone, plan_id").order("created_at", { ascending: false });
+  return data ?? [];
+}
+
+export async function addInvite(i: Invite): Promise<string | null> {
+  const email = i.email.trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return "Correu no vàlid";
+  if (!i.full_name.trim()) return "Falta el nom";
+  if (DEMO_MODE) {
+    const d = demo();
+    if (d.members.some((m) => m.email.toLowerCase() === email)) return "Aquest correu ja és d'un soci";
+    d.invites = [{ ...i, email }, ...d.invites.filter((x) => x.email !== email)];
+    return null;
+  }
+  const sb = await supabaseServer();
+  const { data: exists } = await sb.from("profiles").select("id").ilike("email", email).maybeSingle();
+  if (exists) return "Aquest correu ja és d'un soci";
+  const { error } = await sb.from("invites").upsert({ ...i, email, full_name: i.full_name.trim() });
+  return error ? error.message : null;
+}
+
+export async function deleteInvite(email: string): Promise<void> {
+  if (DEMO_MODE) { const d = demo(); d.invites = d.invites.filter((x) => x.email !== email); return; }
+  const sb = await supabaseServer();
+  await sb.from("invites").delete().eq("email", email);
+}
+
+/** Fitxatges dels darrers 7 dies (el meu obert primer) */
+export async function getClocks(): Promise<{ mine: ClockIn | null; list: ClockIn[] }> {
+  const me = await getMe();
+  if (!me) return { mine: null, list: [] };
+  let list: ClockIn[];
+  if (DEMO_MODE) {
+    list = [...demo().clocks].sort((a, b) => b.in_at.localeCompare(a.in_at));
+  } else {
+    const sb = await supabaseServer();
+    const since = new Date(Date.now() - 7 * 86400_000).toISOString();
+    const { data } = await sb.from("clock_ins").select("id, user_id, in_at, out_at, profile:profiles(full_name)")
+      .gte("in_at", since).order("in_at", { ascending: false });
+    list = ((data ?? []) as unknown as (Omit<ClockIn, "name"> & { profile: { full_name: string } | null })[])
+      .map((c) => ({ id: c.id, user_id: c.user_id, in_at: c.in_at, out_at: c.out_at, name: c.profile?.full_name ?? "?" }));
+  }
+  return { mine: list.find((c) => c.user_id === me.id && !c.out_at) ?? null, list };
+}
+
+export async function clockToggle(): Promise<string | null> {
+  const me = await getMe();
+  if (!me || me.role !== "staff") return "Només staff";
+  const { mine } = await getClocks();
+  const now = new Date().toISOString();
+  if (DEMO_MODE) {
+    const d = demo();
+    if (mine) { const c = d.clocks.find((x) => x.id === mine.id); if (c) c.out_at = now; }
+    else d.clocks.push({ id: `c${Date.now()}`, user_id: me.id, name: me.full_name, in_at: now, out_at: null });
+    return null;
+  }
+  const sb = await supabaseServer();
+  const { error } = mine
+    ? await sb.from("clock_ins").update({ out_at: now }).eq("id", mine.id)
+    : await sb.from("clock_ins").insert({});
   return error ? error.message : null;
 }

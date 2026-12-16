@@ -1,6 +1,6 @@
 // MODE DEMO: dades de prova en memòria, per veure l'app sense cap compte creat.
 // S'activa sola quan no hi ha claus de Supabase al fitxer .env.local.
-import type { BoardRow, ClassType, Member, Notice, Plan, Pr, TemplateRow, Wod } from "./types";
+import type { BoardRow, ClassType, ClockIn, Invite, Member, Notice, Plan, Pr, TemplateRow, Wod } from "./types";
 import { horari } from "./horari";
 import { addDays, madridDate, madridToDate, mondayOf } from "./time";
 
@@ -30,7 +30,7 @@ export type DemoSession = {
   capacity: number; coach: string | null; fakeBooked: number; title: string | null; cancelled: boolean;
 };
 export type DemoBooking = {
-  id: string; session_id: string; user_id: string; status: "reservada" | "cancel·lada" | "perduda"; used_extra: boolean;
+  id: string; session_id: string; user_id: string; status: "reservada" | "cancel·lada" | "perduda"; used_extra: boolean; attended?: boolean | null;
 };
 
 type Store = {
@@ -45,6 +45,8 @@ type Store = {
   results: (Omit<BoardRow, "bumps" | "bumped" | "name"> & { wod_id: string; bumpers: string[] })[];
   prs: (Pr & { user_id: string })[];
   phones: Record<string, string>;
+  invites: Invite[];
+  clocks: ClockIn[];
 };
 
 export const DEMO_USER_ID = "demo-guillem";
@@ -53,7 +55,7 @@ function seed(): Store {
   const today = madridDate();
   const store: Store = {
     sessions: [], bookings: [], wods: [], generatedWeeks: new Set(),
-    waitlist: [], notices: [], results: [], prs: [], phones: { m3: "600111222" },
+    waitlist: [], notices: [], results: [], prs: [], phones: { m3: "600111222" }, invites: [], clocks: [],
     template: horari().map((h, i) => ({ id: i + 1, weekday: h.weekday, start_time: h.start, end_time: h.end, class_type_id: h.type, space: h.space, capacity: h.capacity })),
     members: [
       { id: DEMO_USER_ID, full_name: "Guillem (prova)", email: "prova@room5.cat", plan_id: "regular", role: "staff", extra_credits: 0, active: true },
@@ -85,6 +87,10 @@ function seed(): Store {
   const now = Date.now();
   store.sessions.filter((x) => new Date(x.starts_at).getTime() < now && x.class_type_id === "wod").slice(0, 6)
     .forEach((x, i) => store.bookings.push({ id: `bp${i}`, session_id: x.id, user_id: DEMO_USER_ID, status: "reservada", used_extra: false }));
+  // socis apuntats a les classes d'avui (per passar llista)
+  store.sessions.filter((x) => madridDate(new Date(x.starts_at)) === today && x.class_type_id !== "open")
+    .forEach((x, i) => ["m2", "m3", "m4", "m5"].slice(0, 2 + (i % 3)).forEach((u, j) =>
+      store.bookings.push({ id: `bt${i}-${j}`, session_id: x.id, user_id: u, status: "reservada", used_extra: false, attended: null })));
   return store;
 }
 

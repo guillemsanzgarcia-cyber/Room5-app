@@ -8,6 +8,8 @@ const LINKS = [
   { href: "/admin/classes", label: "Horari" },
   { href: "/admin/horari-habitual", label: "Horari habitual" },
   { href: "/admin/socis", label: "Socis" },
+  { href: "/entrenador/alta", label: "Nova alta" },
+  { href: "/entrenador/fitxar", label: "Fitxatges" },
 ];
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {

@@ -50,6 +50,8 @@ export type Member = {
   role: "soci" | "staff";
   extra_credits: number;
   active: boolean;
+  email?: string | null;
+  phone?: string | null;
 };
 
 export type TemplateRow = {
@@ -72,3 +74,16 @@ export type BoardRow = { id: string; user_id: string; name: string; score: strin
 export type Pr = { id: string; exercise: string; value: number; unit: "kg" | "reps" | "temps"; day: string; note: string | null };
 export type Activity = { id: string; full_name: string; phone: string | null; plan_id: string | null; last_visit: string | null; last30: number; prev30: number };
 export type Stats = { monthVisits: number; monthTarget: number | null; weekStreak: number; lastVisit: string | null };
+
+export type RosterRow = {
+  booking_id: string;
+  user_id: string;
+  full_name: string;
+  plan_name: string | null;
+  attended: boolean | null;
+  used_extra: boolean;
+};
+
+export type Invite = { email: string; full_name: string; phone: string | null; plan_id: string | null };
+
+export type ClockIn = { id: string; user_id: string; name: string; in_at: string; out_at: string | null };
