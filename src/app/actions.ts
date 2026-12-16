@@ -1,5 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import * as repo from "@/lib/repo";
 import { DEMO_MODE, supabaseServer } from "@/lib/supabase";
@@ -60,7 +61,8 @@ export async function signInAction(form: FormData) {
   if (DEMO_MODE) redirect("/");
   const email = String(form.get("email") ?? "").trim();
   const sb = await supabaseServer();
-  const origin = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+  const h = await headers();
+  const origin = process.env.NEXT_PUBLIC_SITE_URL || `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}`;
   const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: `${origin}/auth/callback` } });
   redirect(error ? `/login?error=${encodeURIComponent(error.message)}` : "/login?sent=1");
 }
