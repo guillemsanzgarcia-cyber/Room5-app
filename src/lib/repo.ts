@@ -1,9 +1,9 @@
 // Totes les lectures i escriptures de dades passen per aquí.
 // En MODE DEMO fa servir dades en memòria; si no, Supabase.
-import { CLASS_TYPES, DEMO_USER_ID, PLANS, demo, demoGenerateWeek } from "./demo";
+import { CLASS_TYPES, DEMO_USER_ID, PLANS, demo, demoGenerateWeek, demoId } from "./demo";
 import { DEMO_MODE, supabaseServer } from "./supabase";
 import { addDays, madridDate, madridToDate } from "./time";
-import type { ClassType, Me, Member, Plan, Session, Wod } from "./types";
+import type { ClassType, Me, Member, Plan, Session, SessionInput, TemplateRow, Wod } from "./types";
 
 // ---------------------------------------------------------------- lectura
 
@@ -73,20 +73,20 @@ export async function getMe(): Promise<Me | null> {
 }
 
 /** Sessions d'un dia (YYYY-MM-DD, hora de Madrid) amb places ocupades i si les tinc reservades */
-export async function getSessions(day: string, days = 1): Promise<Session[]> {
+export async function getSessions(day: string, days = 1, includeCancelled = false): Promise<Session[]> {
   const from = madridToDate(day, "00:00");
   const to = madridToDate(addDays(day, days), "00:00");
   if (DEMO_MODE) {
     const s = demo();
     return s.sessions
-      .filter((x) => new Date(x.starts_at) >= from && new Date(x.starts_at) < to)
+      .filter((x) => new Date(x.starts_at) >= from && new Date(x.starts_at) < to && (includeCancelled || !x.cancelled))
       .sort((a, b) => a.starts_at.localeCompare(b.starts_at) || a.space.localeCompare(b.space))
       .map((x) => {
         const ct = CLASS_TYPES.find((c) => c.id === x.class_type_id)!;
         const real = s.bookings.filter((b) => b.session_id === x.id && b.status === "reservada");
         const mine = real.find((b) => b.user_id === DEMO_USER_ID);
         return {
-          id: x.id, starts_at: x.starts_at, ends_at: x.ends_at, class_type_id: ct.id, class_name: ct.name,
+          id: x.id, starts_at: x.starts_at, ends_at: x.ends_at, class_type_id: ct.id, class_name: x.title || ct.name, title: x.title, cancelled: x.cancelled,
           kind: ct.kind, color: ct.color, space: x.space, capacity: x.capacity, coach: x.coach,
           booked: Math.min(x.capacity, x.fakeBooked + real.length), myBookingId: mine?.id ?? null,
         };
@@ -95,7 +95,9 @@ export async function getSessions(day: string, days = 1): Promise<Session[]> {
   const sb = await supabaseServer();
   const { data: auth } = await sb.auth.getUser();
   const [{ data: ses }, { data: counts }, { data: mine }] = await Promise.all([
-    sb.from("sessions").select("*, class_type:class_types(*)").eq("cancelled", false)
+    (includeCancelled
+      ? sb.from("sessions").select("*, class_type:class_types(*)")
+      : sb.from("sessions").select("*, class_type:class_types(*)").eq("cancelled", false))
       .gte("starts_at", from.toISOString()).lt("starts_at", to.toISOString()).order("starts_at").order("space"),
     sb.rpc("session_counts", { p_from: from.toISOString(), p_to: to.toISOString() }),
     sb.from("bookings").select("id, session_id").eq("user_id", auth.user?.id ?? "").eq("status", "reservada"),
@@ -104,7 +106,7 @@ export async function getSessions(day: string, days = 1): Promise<Session[]> {
   const mineMap = new Map((mine ?? []).map((b) => [b.session_id, b.id]));
   return (ses ?? []).map((x) => ({
     id: x.id, starts_at: x.starts_at, ends_at: x.ends_at, class_type_id: x.class_type_id,
-    class_name: x.class_type.name, kind: x.class_type.kind, color: x.class_type.color, space: x.space,
+    class_name: x.title || x.class_type.name, title: x.title, cancelled: x.cancelled, kind: x.class_type.kind, color: x.class_type.color, space: x.space,
     capacity: x.capacity, coach: x.coach, booked: countMap.get(x.id) ?? 0, myBookingId: mineMap.get(x.id) ?? null,
   }));
 }
@@ -220,5 +222,123 @@ export async function updateMember(id: string, fields: Partial<Pick<Member, "pla
   }
   const sb = await supabaseServer();
   const { error } = await sb.from("profiles").update(fields).eq("id", id);
+  return error ? error.message : null;
+}
+
+// ---------------------------------------------------------------- staff: horari
+
+export async function getSession(id: string): Promise<Session | null> {
+  if (DEMO_MODE) {
+    const x = demo().sessions.find((s) => s.id === id);
+    if (!x) return null;
+    const day = madridDate(new Date(x.starts_at));
+    return (await getSessions(day, 1, true)).find((s) => s.id === id) ?? null;
+  }
+  const sb = await supabaseServer();
+  const { data: x } = await sb.from("sessions").select("starts_at").eq("id", id).single();
+  if (!x) return null;
+  return (await getSessions(madridDate(new Date(x.starts_at)), 1, true)).find((s) => s.id === id) ?? null;
+}
+
+function toRow(i: SessionInput) {
+  return {
+    starts_at: madridToDate(i.day, i.start).toISOString(),
+    ends_at: madridToDate(i.day, i.end).toISOString(),
+    class_type_id: i.class_type_id, title: i.title || null, space: i.space, capacity: i.capacity,
+  };
+}
+
+function friendly(msg: string) {
+  return msg.includes("sessions_slot_active") ? "Ja hi ha una classe a aquesta hora i espai." : msg;
+}
+
+export async function addSession(i: SessionInput): Promise<string | null> {
+  const row = toRow(i);
+  if (row.ends_at <= row.starts_at) return "L'hora de final ha de ser després de la d'inici.";
+  if (DEMO_MODE) {
+    const s = demo();
+    if (s.sessions.some((x) => !x.cancelled && x.starts_at === row.starts_at && x.space === row.space)) return "Ja hi ha una classe a aquesta hora i espai.";
+    s.sessions.push({ id: demoId(), ...row, coach: null, fakeBooked: 0, cancelled: false });
+    return null;
+  }
+  const sb = await supabaseServer();
+  const { error } = await sb.from("sessions").insert(row);
+  return error ? friendly(error.message) : null;
+}
+
+export async function updateSession(id: string, i: SessionInput): Promise<string | null> {
+  const row = toRow(i);
+  if (row.ends_at <= row.starts_at) return "L'hora de final ha de ser després de la d'inici.";
+  if (DEMO_MODE) {
+    const s = demo();
+    if (s.sessions.some((x) => x.id !== id && !x.cancelled && x.starts_at === row.starts_at && x.space === row.space)) return "Ja hi ha una classe a aquesta hora i espai.";
+    const x = s.sessions.find((x) => x.id === id);
+    if (x) Object.assign(x, row);
+    return null;
+  }
+  const sb = await supabaseServer();
+  const { error } = await sb.from("sessions").update(row).eq("id", id);
+  return error ? friendly(error.message) : null;
+}
+
+/** Anul·la una classe: les reserves es tornen sense cost. Retorna quantes reserves s'han tornat. */
+export async function cancelSession(id: string): Promise<{ count?: number; error?: string }> {
+  if (DEMO_MODE) {
+    const s = demo();
+    const x = s.sessions.find((x) => x.id === id);
+    if (!x) return { error: "No trobada" };
+    x.cancelled = true;
+    let n = 0;
+    for (const b of s.bookings) {
+      if (b.session_id !== id || b.status !== "reservada") continue;
+      b.status = "cancel·lada"; n++;
+      if (b.used_extra) s.members.find((m) => m.id === b.user_id)!.extra_credits++;
+    }
+    return { count: n };
+  }
+  const sb = await supabaseServer();
+  const { data, error } = await sb.rpc("cancel_session", { p_session: id });
+  return error ? { error: error.message } : { count: data as number };
+}
+
+export async function restoreSession(id: string): Promise<string | null> {
+  if (DEMO_MODE) {
+    const x = demo().sessions.find((x) => x.id === id);
+    if (x) x.cancelled = false;
+    return null;
+  }
+  const sb = await supabaseServer();
+  const { error } = await sb.from("sessions").update({ cancelled: false }).eq("id", id);
+  return error ? friendly(error.message) : null;
+}
+
+export async function getTemplate(): Promise<TemplateRow[]> {
+  if (DEMO_MODE) return [...demo().template].sort((a, b) => a.weekday - b.weekday || a.start_time.localeCompare(b.start_time));
+  const sb = await supabaseServer();
+  const { data } = await sb.from("schedule_template").select("*").order("weekday").order("start_time");
+  return (data ?? []).map((r) => ({ ...r, start_time: r.start_time.slice(0, 5), end_time: r.end_time.slice(0, 5) }));
+}
+
+export async function addTemplateRow(r: Omit<TemplateRow, "id">): Promise<string | null> {
+  if (r.end_time <= r.start_time) return "L'hora de final ha de ser després de la d'inici.";
+  if (DEMO_MODE) {
+    const t = demo().template;
+    t.push({ id: Math.max(0, ...t.map((x) => x.id)) + 1, ...r });
+    return null;
+  }
+  const sb = await supabaseServer();
+  const { error } = await sb.from("schedule_template").insert(r);
+  return error ? error.message : null;
+}
+
+export async function deleteTemplateRow(id: number): Promise<string | null> {
+  if (DEMO_MODE) {
+    const t = demo().template;
+    const i = t.findIndex((x) => x.id === id);
+    if (i >= 0) t.splice(i, 1);
+    return null;
+  }
+  const sb = await supabaseServer();
+  const { error } = await sb.from("schedule_template").delete().eq("id", id);
   return error ? error.message : null;
 }

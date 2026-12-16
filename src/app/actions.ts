@@ -85,3 +85,81 @@ export async function signOutAction() {
   }
   redirect("/login");
 }
+
+// ---------------------------------------------------------------- staff: horari
+
+function sessionInput(form: FormData) {
+  return {
+    day: String(form.get("day")),
+    start: String(form.get("start")),
+    end: String(form.get("end")),
+    class_type_id: String(form.get("class_type_id")),
+    title: String(form.get("title") ?? "").trim() || null,
+    space: String(form.get("space")),
+    capacity: Math.max(1, Number(form.get("capacity") ?? 12)),
+  };
+}
+const week = (day: string) => {
+  const [y, m, d] = day.split("-").map(Number);
+  const w = new Date(Date.UTC(y, m - 1, d)).getUTCDay() || 7;
+  return new Date(Date.UTC(y, m - 1, d - w + 1)).toISOString().slice(0, 10);
+};
+
+export async function addSessionAction(form: FormData) {
+  await requireStaff();
+  const i = sessionInput(form);
+  const err = await repo.addSession(i);
+  revalidatePath("/", "layout");
+  if (err) redirect(`/admin/classes/nova?day=${i.day}&error=${encodeURIComponent(err)}`);
+  redirect(`/admin/classes?week=${week(i.day)}&msg=${encodeURIComponent("Classe afegida.")}`);
+}
+
+export async function updateSessionAction(form: FormData) {
+  await requireStaff();
+  const id = String(form.get("id"));
+  const i = sessionInput(form);
+  const err = await repo.updateSession(id, i);
+  revalidatePath("/", "layout");
+  if (err) redirect(`/admin/classes/${id}?error=${encodeURIComponent(err)}`);
+  redirect(`/admin/classes?week=${week(i.day)}&msg=${encodeURIComponent("Canvis desats.")}`);
+}
+
+export async function cancelSessionAction(form: FormData) {
+  await requireStaff();
+  const id = String(form.get("id"));
+  const day = String(form.get("day"));
+  const r = await repo.cancelSession(id);
+  revalidatePath("/", "layout");
+  if (r.error) redirect(`/admin/classes/${id}?error=${encodeURIComponent(r.error)}`);
+  const msg = r.count ? `Classe anul·lada. S'ha tornat la sessió a ${r.count} persones.` : "Classe anul·lada.";
+  redirect(`/admin/classes?week=${week(day)}&msg=${encodeURIComponent(msg)}`);
+}
+
+export async function restoreSessionAction(form: FormData) {
+  await requireStaff();
+  const id = String(form.get("id"));
+  const err = await repo.restoreSession(id);
+  revalidatePath("/", "layout");
+  redirect(`/admin/classes/${id}?${err ? "error=" + encodeURIComponent(err) : "ok=1"}`);
+}
+
+export async function addTemplateAction(form: FormData) {
+  await requireStaff();
+  const err = await repo.addTemplateRow({
+    weekday: Number(form.get("weekday")),
+    start_time: String(form.get("start")),
+    end_time: String(form.get("end")),
+    class_type_id: String(form.get("class_type_id")),
+    space: String(form.get("space")),
+    capacity: Math.max(1, Number(form.get("capacity") ?? 12)),
+  });
+  revalidatePath("/admin/horari-habitual");
+  redirect(`/admin/horari-habitual?${err ? "error=" + encodeURIComponent(err) : "ok=1"}#dia-${form.get("weekday")}`);
+}
+
+export async function deleteTemplateAction(form: FormData) {
+  await requireStaff();
+  await repo.deleteTemplateRow(Number(form.get("id")));
+  revalidatePath("/admin/horari-habitual");
+  redirect(`/admin/horari-habitual#dia-${form.get("weekday")}`);
+}

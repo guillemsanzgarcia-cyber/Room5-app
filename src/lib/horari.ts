@@ -25,7 +25,11 @@ export const OPEN_BOX: Record<number, [string, string][]> = {
 const SPACES: Record<string, string> = { P: "Principal", A: "Pista A", B: "Pista B" };
 const pad = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 
-export type Slot = { weekday: number; start: string; end: string; type: string; space: string };
+export type Slot = { weekday: number; start: string; end: string; type: string; space: string; capacity: number };
+
+// Places per tipus (la resta, 12)
+export const CAPACITY: Record<string, number> = { open: 10, teamwod: 20 };
+const cap = (type: string) => CAPACITY[type] ?? 12;
 
 export function horari(): Slot[] {
   const out: Slot[] = [];
@@ -37,14 +41,14 @@ export function horari(): Slot[] {
     });
     items.forEach((s) => {
       const end = s.start + 60;
-      out.push({ weekday: i + 1, start: pad(s.start), end: pad(end), type: s.type, space: s.space });
+      out.push({ weekday: i + 1, start: pad(s.start), end: pad(end), type: s.type, space: s.space, capacity: cap(s.type) });
     });
   });
   for (const [wd, ranges] of Object.entries(OPEN_BOX)) {
     for (const [a, b] of ranges) {
       const toM = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
       for (let m = toM(a); m < toM(b); m += 30) {
-        out.push({ weekday: Number(wd), start: pad(m), end: pad(m + 30), type: "open", space: "Open Box" });
+        out.push({ weekday: Number(wd), start: pad(m), end: pad(m + 30), type: "open", space: "Open Box", capacity: cap("open") });
       }
     }
   }

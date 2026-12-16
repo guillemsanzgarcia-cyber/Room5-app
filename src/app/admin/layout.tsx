@@ -6,6 +6,7 @@ const LINKS = [
   { href: "/admin", label: "Avui" },
   { href: "/admin/wod", label: "Carregar WOD" },
   { href: "/admin/classes", label: "Horari" },
+  { href: "/admin/horari-habitual", label: "Horari habitual" },
   { href: "/admin/socis", label: "Socis" },
 ];
 

@@ -71,9 +71,11 @@ create table if not exists sessions (
   space text not null default 'Principal',
   capacity int not null default 12,
   coach text,
-  cancelled boolean not null default false,
-  unique (starts_at, space)
+  title text,                       -- nom especial (p. ex. "Room5 Hybrid Race")
+  cancelled boolean not null default false
 );
+-- Només una classe activa per hora i espai (una d'anul·lada es pot substituir)
+create unique index if not exists sessions_slot_active on sessions (starts_at, space) where not cancelled;
 create index if not exists sessions_starts_idx on sessions (starts_at);
 
 -- ---------- Reserves ----------
@@ -194,7 +196,25 @@ begin
          ((p_monday + (t.weekday - 1)) + t.end_time) at time zone 'Europe/Madrid',
          t.class_type_id, t.space, t.capacity
   from schedule_template t
-  on conflict (starts_at, space) do nothing;
+  where not exists (   -- no recrea el que ja hi és ni el que el staff ha anul·lat
+    select 1 from sessions x
+    where x.starts_at = ((p_monday + (t.weekday - 1)) + t.start_time) at time zone 'Europe/Madrid'
+      and x.space = t.space);
+  get diagnostics v_count = row_count;
+  return v_count;
+end $$;
+
+-- Staff: anul·la una classe concreta (les reserves es tornen sense cost)
+create or replace function cancel_session(p_session uuid) returns int
+language plpgsql security definer set search_path = public as $$
+declare v_count int;
+begin
+  if not is_staff() then raise exception 'Només staff'; end if;
+  update sessions set cancelled = true where id = p_session;
+  update profiles p set extra_credits = extra_credits + 1
+    from bookings b where b.session_id = p_session and b.status = 'reservada' and b.used_extra and p.id = b.user_id;
+  update bookings set status = 'cancel·lada', cancelled_at = now()
+    where session_id = p_session and status = 'reservada';
   get diagnostics v_count = row_count;
   return v_count;
 end $$;

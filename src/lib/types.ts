@@ -22,6 +22,8 @@ export type Session = {
   capacity: number;
   booked: number;
   coach: string | null;
+  title: string | null;
+  cancelled: boolean;
   myBookingId: string | null;
 };
 
@@ -45,4 +47,19 @@ export type Member = {
   role: "soci" | "staff";
   extra_credits: number;
   active: boolean;
+};
+
+export type TemplateRow = {
+  id: number;
+  weekday: number;
+  start_time: string; // "07:00"
+  end_time: string;
+  class_type_id: string;
+  space: string;
+  capacity: number;
+};
+
+export type SessionInput = {
+  day: string; start: string; end: string; class_type_id: string;
+  title: string | null; space: string; capacity: number;
 };
