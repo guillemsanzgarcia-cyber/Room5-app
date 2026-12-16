@@ -521,7 +521,8 @@ export async function getStats(me: Me): Promise<Stats> {
   let w = weekOf(now);
   if (!weeks.has(w)) w -= 7 * 86400_000;
   while (weeks.has(w)) { streak++; w -= 7 * 86400_000; }
-  const target = me.plan ? me.plan.guided_per_month ?? 20 : null;
+  // Objectiu = les sessions que inclou la seva tarifa (il·limitades: 16 al mes, unes 4 per setmana)
+  const target = me.plan ? (me.plan.guided_per_month == null ? 16 : me.plan.guided_per_month + (me.plan.open_per_month ?? 0)) : null;
   return { monthVisits, monthTarget: target, weekStreak: streak, lastVisit: visits.length ? new Date(Math.max(...visits)).toISOString() : null };
 }
 

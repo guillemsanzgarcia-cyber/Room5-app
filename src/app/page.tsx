@@ -3,9 +3,10 @@ import { redirect } from "next/navigation";
 import { Constancy } from "@/components/Constancy";
 import { Meters } from "@/components/Meters";
 import { Notices } from "@/components/Notices";
+import { Upgrade } from "@/components/Upgrade";
 import { SessionCard } from "@/components/SessionCard";
 import { WodCard } from "@/components/WodCard";
-import { getClassTypes, getMe, getMyUpcoming, getNotices, getStats, getWods } from "@/lib/repo";
+import { getClassTypes, getMe, getMyUpcoming, getNotices, getPlans, getStats, getWods } from "@/lib/repo";
 import { madridDate } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +14,7 @@ export const dynamic = "force-dynamic";
 export default async function Home() {
   const me = await getMe();
   if (!me) redirect("/login");
-  const [upcoming, wods, types, notices, stats] = await Promise.all([getMyUpcoming(), getWods(madridDate()), getClassTypes(), getNotices(), getStats(me)]);
+  const [upcoming, wods, types, notices, stats, plans] = await Promise.all([getMyUpcoming(), getWods(madridDate()), getClassTypes(), getNotices(), getStats(me), getPlans()]);
   const next = upcoming[0];
   const first = me.full_name.split(" ")[0];
 
@@ -39,6 +40,7 @@ export default async function Home() {
       <Constancy st={stats} />
 
       <Meters me={me} />
+      <Upgrade me={me} plans={plans} />
 
       <section>
         <div className="flex items-baseline justify-between mb-2">
