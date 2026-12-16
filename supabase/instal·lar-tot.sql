@@ -463,6 +463,7 @@ insert into schedule_template (weekday, start_time, end_time, class_type_id, spa
   (5,'18:00','18:30','open','Open Box'),
   (5,'18:30','19:30','wod','Principal'),
   (5,'18:30','19:00','open','Open Box'),
+  (5,'19:00','19:30','open','Open Box'),
   (6,'09:00','09:30','open','Open Box'),
   (6,'09:30','10:30','teamwod','Principal'),
   (6,'09:30','10:00','open','Open Box'),
