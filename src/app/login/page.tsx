@@ -9,7 +9,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
         <h1 className="font-display font-extrabold text-4xl uppercase mt-4">Room 5</h1>
         <p className="text-soft text-sm">Entra amb el teu correu. T&apos;enviarem un enllaç per accedir, sense contrasenya.</p>
         {sp.sent ? (
-          <div className="mt-5 bg-navy-2 rounded-2xl p-4 text-sm">📩 Mira el correu i toca l&apos;enllaç per entrar.</div>
+          <div className="mt-5 bg-navy-2 rounded-2xl p-4 text-sm">📩 Mira el correu (també el correu brossa) i toca l&apos;enllaç <b>en aquest mateix navegador</b>. <a href="/login" className="underline text-soft block mt-2">Tornar a enviar</a></div>
         ) : (
           <form action={signInAction} className="mt-5 flex flex-col gap-3">
             <input name="email" type="email" required placeholder="el-teu@correu.com"

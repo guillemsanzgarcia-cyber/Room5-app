@@ -7,6 +7,15 @@ export async function middleware(req: NextRequest) {
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) return NextResponse.next(); // MODE DEMO
 
+  // Si Supabase torna l'enllaç d'accés a una altra pàgina (p. ex. "/"), el passem al callback
+  const code = req.nextUrl.searchParams.get("code");
+  const errDesc = req.nextUrl.searchParams.get("error_description");
+  if ((code || errDesc) && !req.nextUrl.pathname.startsWith("/auth")) {
+    const to = new URL("/auth/callback", req.url);
+    req.nextUrl.searchParams.forEach((v, k) => to.searchParams.set(k, v));
+    return NextResponse.redirect(to);
+  }
+
   let res = NextResponse.next({ request: req });
   const sb = createServerClient(url, key, {
     cookies: {
