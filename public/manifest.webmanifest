@@ -1,0 +1,10 @@
+{
+  "name": "Room5 Club Esportiu",
+  "short_name": "Room5",
+  "lang": "ca",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F2F4F8",
+  "theme_color": "#0D1B2E",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

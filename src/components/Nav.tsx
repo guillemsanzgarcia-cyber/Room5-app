@@ -1,0 +1,67 @@
+"use client";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { signOutAction } from "@/app/actions";
+
+const ICONS: Record<string, string> = {
+  home: "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z",
+  cal: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4",
+  wod: "M6 7v10M18 7v10M3 9v6M21 9v6M6 12h12",
+  user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 4-6 8-6s8 2 8 6",
+  admin: "M4 21V10M10 21V4M16 21v-7M22 21H2",
+};
+
+const TABS = [
+  { href: "/", label: "Inici", icon: "home" },
+  { href: "/reserves", label: "Reserves", icon: "cal" },
+  { href: "/wod", label: "WOD", icon: "wod" },
+  { href: "/perfil", label: "Perfil", icon: "user" },
+];
+
+function Icon({ d, className }: { d: string; className?: string }) {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={className}>
+      <path d={d} />
+    </svg>
+  );
+}
+
+export function Nav({ isStaff, name }: { isStaff: boolean; name: string }) {
+  const path = usePathname();
+  const tabs = isStaff ? [...TABS, { href: "/admin", label: "Admin", icon: "admin" }] : TABS;
+  const active = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
+
+  return (
+    <>
+      {/* Ordinador i tauleta gran: barra lateral */}
+      <aside className="hidden md:flex w-60 shrink-0 flex-col gap-1 bg-navy text-white px-4 py-6 sticky top-0 h-dvh">
+        <div className="flex items-center gap-3 px-2 pb-6">
+          <div className="grid place-items-center w-11 h-11 rounded-full bg-r5red font-display font-extrabold text-xl">R5</div>
+          <div>
+            <div className="font-display font-extrabold text-2xl leading-none uppercase">Room 5</div>
+            <div className="text-xs text-soft mt-1">Club Esportiu · Manresa</div>
+          </div>
+        </div>
+        {tabs.map((t) => (
+          <Link key={t.href} href={t.href}
+            className={`flex items-center gap-3 h-12 px-3 rounded-xl font-semibold ${active(t.href) ? "bg-white text-navy" : "text-soft hover:bg-navy-2"}`}>
+            <Icon d={ICONS[t.icon]} />{t.label}
+          </Link>
+        ))}
+        <div className="flex-1" />
+        <div className="text-xs text-soft px-2">{name}</div>
+        <form action={signOutAction}><button className="text-xs text-soft underline px-2">Tancar sessió</button></form>
+      </aside>
+
+      {/* Mòbil: barra inferior */}
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-20 bg-white border-t border-slate-200 flex justify-around pb-[env(safe-area-inset-bottom)]">
+        {tabs.map((t) => (
+          <Link key={t.href} href={t.href}
+            className={`flex flex-col items-center gap-0.5 py-2 px-3 text-[11px] font-semibold ${active(t.href) ? "text-r5red" : "text-muted"}`}>
+            <Icon d={ICONS[t.icon]} />{t.label}
+          </Link>
+        ))}
+      </nav>
+    </>
+  );
+}

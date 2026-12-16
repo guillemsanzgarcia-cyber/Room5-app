@@ -1,0 +1,24 @@
+import { signInAction } from "@/app/actions";
+
+export default async function Login({ searchParams }: { searchParams: Promise<{ sent?: string; error?: string }> }) {
+  const sp = await searchParams;
+  return (
+    <div className="min-h-[80dvh] grid place-items-center">
+      <div className="w-full max-w-sm bg-navy text-white rounded-3xl p-7">
+        <div className="grid place-items-center w-14 h-14 rounded-full bg-r5red font-display font-extrabold text-2xl">R5</div>
+        <h1 className="font-display font-extrabold text-4xl uppercase mt-4">Room 5</h1>
+        <p className="text-soft text-sm">Entra amb el teu correu. T&apos;enviarem un enllaç per accedir, sense contrasenya.</p>
+        {sp.sent ? (
+          <div className="mt-5 bg-navy-2 rounded-2xl p-4 text-sm">📩 Mira el correu i toca l&apos;enllaç per entrar.</div>
+        ) : (
+          <form action={signInAction} className="mt-5 flex flex-col gap-3">
+            <input name="email" type="email" required placeholder="el-teu@correu.com"
+              className="h-12 rounded-xl px-4 text-navy bg-white" />
+            <button className="h-12 rounded-xl bg-r5red font-semibold">Enviar enllaç</button>
+          </form>
+        )}
+        {sp.error && <p className="text-sm text-red-300 mt-3">{sp.error}</p>}
+      </div>
+    </div>
+  );
+}
