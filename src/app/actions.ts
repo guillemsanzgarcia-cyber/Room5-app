@@ -163,3 +163,46 @@ export async function deleteTemplateAction(form: FormData) {
   revalidatePath("/admin/horari-habitual");
   redirect(`/admin/horari-habitual#dia-${form.get("weekday")}`);
 }
+
+// ---------------------------------------------------------------- staff: calendari (sense canviar de pàgina)
+
+export async function saveSessionInline(id: string | null, form: FormData): Promise<ActionResult> {
+  await requireStaff();
+  const i = sessionInput(form);
+  const err = id ? await repo.updateSession(id, i) : await repo.addSession(i);
+  revalidatePath("/", "layout");
+  return err ? { ok: false, message: err } : { ok: true, message: id ? "Canvis desats." : "Classe afegida." };
+}
+
+export async function cancelSessionInline(id: string): Promise<ActionResult> {
+  await requireStaff();
+  const r = await repo.cancelSession(id);
+  revalidatePath("/", "layout");
+  if (r.error) return { ok: false, message: r.error };
+  return { ok: true, message: r.count ? `Anul·lada. S'ha tornat la sessió a ${r.count} persones.` : "Classe anul·lada." };
+}
+
+export async function restoreSessionInline(id: string): Promise<ActionResult> {
+  await requireStaff();
+  const err = await repo.restoreSession(id);
+  revalidatePath("/", "layout");
+  return err ? { ok: false, message: err } : { ok: true, message: "Classe recuperada." };
+}
+
+export async function copyPrevWeekInline(monday: string): Promise<ActionResult> {
+  await requireStaff();
+  const [y, m, d] = monday.split("-").map(Number);
+  const prev = new Date(Date.UTC(y, m - 1, d - 7)).toISOString().slice(0, 10);
+  const r = await repo.copyWeek(prev, monday);
+  revalidatePath("/", "layout");
+  if (r.error) return { ok: false, message: r.error };
+  return { ok: true, message: r.count ? `${r.count} classes copiades de la setmana anterior.` : "No hi havia res nou per copiar." };
+}
+
+export async function openWeekInline(monday: string): Promise<ActionResult> {
+  await requireStaff();
+  const r = await repo.generateWeek(monday);
+  revalidatePath("/", "layout");
+  if (r.error) return { ok: false, message: r.error };
+  return { ok: true, message: `${r.count} classes creades amb l'horari habitual.` };
+}

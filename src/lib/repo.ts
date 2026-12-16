@@ -342,3 +342,26 @@ export async function deleteTemplateRow(id: number): Promise<string | null> {
   const { error } = await sb.from("schedule_template").delete().eq("id", id);
   return error ? error.message : null;
 }
+
+/** Copia les classes d'una setmana a una altra (només als forats lliures). Retorna quantes. */
+export async function copyWeek(fromMonday: string, toMonday: string): Promise<{ count?: number; error?: string }> {
+  const [src, dst] = await Promise.all([getSessions(fromMonday, 7), getSessions(toMonday, 7, true)]);
+  const taken = new Set(dst.filter((s) => !s.cancelled).map((s) => `${new Date(s.starts_at).getTime()}|${s.space}`));
+  const shift = madridToDate(toMonday, "12:00").getTime() - madridToDate(fromMonday, "12:00").getTime();
+  const rows = src
+    .map((s) => ({
+      starts_at: new Date(new Date(s.starts_at).getTime() + shift).toISOString(),
+      ends_at: new Date(new Date(s.ends_at).getTime() + shift).toISOString(),
+      class_type_id: s.class_type_id, title: s.title, space: s.space, capacity: s.capacity,
+    }))
+    .filter((r) => !taken.has(`${new Date(r.starts_at).getTime()}|${r.space}`));
+  if (!rows.length) return { count: 0 };
+  if (DEMO_MODE) {
+    const st = demo();
+    for (const r of rows) st.sessions.push({ id: demoId(), ...r, coach: null, fakeBooked: 0, cancelled: false });
+    return { count: rows.length };
+  }
+  const sb = await supabaseServer();
+  const { error } = await sb.from("sessions").insert(rows);
+  return error ? { error: friendly(error.message) } : { count: rows.length };
+}

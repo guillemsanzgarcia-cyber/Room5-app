@@ -29,7 +29,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <div className="md:flex min-h-dvh">
           {me && <Nav isStaff={me.role === "staff"} name={me.full_name} />}
           <main className="flex-1 min-w-0 pb-24 md:pb-8">
-            <div className="mx-auto max-w-3xl px-4 md:px-8 pt-5">{children}</div>
+            <div className="page mx-auto max-w-3xl px-4 md:px-8 pt-5">{children}</div>
           </main>
         </div>
       </body>
