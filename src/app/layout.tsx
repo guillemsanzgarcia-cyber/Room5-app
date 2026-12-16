@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { Suspense } from "react";
 import { Barlow_Condensed, Inter } from "next/font/google";
 import { Nav } from "@/components/Nav";
 import { Splash } from "@/components/Splash";
@@ -12,7 +13,7 @@ const barlow = Barlow_Condensed({ subsets: ["latin"], weight: ["600", "700", "80
 // Pantalles d'inici de l'iPhone (amplada, alçada, densitat)
 const SPLASHES: [number, number, number][] = [
   [440, 956, 3], [402, 874, 3], [430, 932, 3], [393, 852, 3], [428, 926, 3], [390, 844, 3],
-  [375, 812, 3], [414, 896, 3], [414, 896, 2], [375, 667, 2], [360, 780, 3],
+  [420, 912, 3], [375, 812, 3], [414, 896, 3], [414, 896, 2], [375, 667, 2], [360, 780, 3],
 ];
 
 export const metadata: Metadata = {
@@ -30,11 +31,16 @@ export const metadata: Metadata = {
 };
 export const viewport: Viewport = { themeColor: "#0D1B2E", width: "device-width", initialScale: 1 };
 
-export default async function RootLayout({ children }: { children: React.ReactNode }) {
+async function NavServer() {
   const me = await getMe();
+  return me ? <Nav isStaff={me.role === "staff"} name={me.full_name} /> : null;
+}
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ca" suppressHydrationWarning className={`${inter.variable} ${barlow.variable}`}>
+    <html lang="ca" suppressHydrationWarning style={{ backgroundColor: "#0D1B2E" }} className={`${inter.variable} ${barlow.variable}`}>
       <head>
+        <link rel="preload" as="image" href="/escut.png" fetchPriority="high" />
         <script dangerouslySetInnerHTML={{ __html: `try{if(sessionStorage.getItem("r5splash"))document.documentElement.classList.add("r5-nosplash")}catch(e){}` }} />
       </head>
       <body className="font-sans antialiased">
@@ -45,7 +51,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </div>
         )}
         <div className="md:flex min-h-dvh">
-          {me && <Nav isStaff={me.role === "staff"} name={me.full_name} />}
+          <Suspense fallback={null}><NavServer /></Suspense>
           <main className="flex-1 min-w-0 pb-24 md:pb-8">
             <div className="page mx-auto max-w-3xl px-4 md:px-8 pt-5">{children}</div>
           </main>
