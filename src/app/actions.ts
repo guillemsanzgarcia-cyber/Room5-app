@@ -341,3 +341,18 @@ export async function clockAction(): Promise<ActionResult> {
   revalidatePath("/", "layout");
   return err ? { ok: false, message: err } : { ok: true, message: "" };
 }
+
+/** Posar o canviar la contrasenya (per entrar amb "Tinc contrasenya") */
+export async function setPasswordAction(form: FormData) {
+  const pw = String(form.get("password") ?? "");
+  const pw2 = String(form.get("password2") ?? "");
+  let err: string | null = null;
+  if (pw.length < 8) err = "La contrasenya ha de tenir almenys 8 caràcters";
+  else if (pw !== pw2) err = "Les dues contrasenyes no coincideixen";
+  else if (!DEMO_MODE) {
+    const sb = await supabaseServer();
+    const { error } = await sb.auth.updateUser({ password: pw });
+    if (error) err = /different from the old/i.test(error.message) ? "Ha de ser diferent de l'anterior" : error.message;
+  }
+  redirect(`/perfil?${err ? "pwerror=" + encodeURIComponent(err) : "pwok=1"}#contrasenya`);
+}

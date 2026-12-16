@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { Meters } from "@/components/Meters";
 import Link from "next/link";
-import { signOutAction, updateProfileAction } from "@/app/actions";
+import { setPasswordAction, signOutAction, updateProfileAction } from "@/app/actions";
 import { getMe, getMyPhone, getPlans } from "@/lib/repo";
 import { euros } from "@/lib/time";
 
@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 const lim = (n: number | null) => (n == null ? "il·limitades" : String(n));
 
-export default async function Perfil({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
+export default async function Perfil({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string; pwok?: string; pwerror?: string }> }) {
   const sp = await searchParams;
   const me = await getMe();
   if (!me) redirect("/login");
@@ -49,6 +49,17 @@ export default async function Perfil({ searchParams }: { searchParams: Promise<{
           <input name="phone" defaultValue={phone} inputMode="tel" placeholder="Telèfon (WhatsApp)" className="h-11 rounded-xl border border-slate-300 px-3" />
           <button className="h-11 px-4 rounded-xl bg-navy text-white font-semibold">Desar</button>
         </form>
+      </section>
+      <section id="contrasenya">
+        <h2 className="font-display font-bold text-2xl uppercase mb-2">Contrasenya</h2>
+        {sp.pwok && <div className="bg-emerald-50 text-emerald-800 rounded-xl p-3 text-sm mb-2">Contrasenya desada ✔ Ja pots entrar amb «Tinc contrasenya».</div>}
+        {sp.pwerror && <div className="bg-red-50 text-r5red rounded-xl p-3 text-sm mb-2">{sp.pwerror}</div>}
+        <form action={setPasswordAction} className="bg-white rounded-2xl p-4 grid sm:grid-cols-[1fr_1fr_auto] gap-2">
+          <input name="password" type="password" required minLength={8} autoComplete="new-password" placeholder="Nova contrasenya (mín. 8)" className="h-11 rounded-xl border border-slate-300 px-3" />
+          <input name="password2" type="password" required minLength={8} autoComplete="new-password" placeholder="Repeteix-la" className="h-11 rounded-xl border border-slate-300 px-3" />
+          <button className="h-11 px-4 rounded-xl bg-navy text-white font-semibold">Desar</button>
+        </form>
+        <p className="text-xs text-muted mt-2">Així podràs entrar amb el correu i la contrasenya, sense esperar l&apos;enllaç.</p>
       </section>
       <form action={signOutAction} className="md:hidden"><button className="text-sm text-muted underline">Tancar sessió</button></form>
     </div>

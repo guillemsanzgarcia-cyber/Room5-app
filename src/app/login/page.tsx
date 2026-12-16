@@ -26,6 +26,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
                   className="h-12 rounded-xl px-4 text-navy bg-white" />
                 <button className="h-12 rounded-xl bg-white text-navy font-semibold">Entrar</button>
               </form>
+              <p className="text-xs text-soft mt-2">Encara no en tens? Entra un cop amb l&apos;enllaç del correu i crea-la a <b>Perfil → Contrasenya</b>.</p>
             </details>
           </>
         )}
