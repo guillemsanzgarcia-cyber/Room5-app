@@ -27,10 +27,11 @@ export async function middleware(req: NextRequest) {
       },
     },
   });
-  const { data } = await sb.auth.getUser();
+  // getClaims verifica el token sense trucar a Supabase (més ràpid que getUser)
+  const { data } = await sb.auth.getClaims();
   const path = req.nextUrl.pathname;
   const isPublic = path.startsWith("/login") || path.startsWith("/auth");
-  if (!data.user && !isPublic) return NextResponse.redirect(new URL("/login", req.url));
+  if (!data?.claims?.sub && !isPublic) return NextResponse.redirect(new URL("/login", req.url));
   return res;
 }
 

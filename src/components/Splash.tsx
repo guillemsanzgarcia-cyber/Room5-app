@@ -7,13 +7,13 @@ export function Splash() {
   const [gone, setGone] = useState(false);
   useEffect(() => {
     try { sessionStorage.setItem("r5splash", "1"); } catch {}
-    const t1 = setTimeout(() => setHide(true), 900);
-    const t2 = setTimeout(() => setGone(true), 1400);
+    const t1 = setTimeout(() => setHide(true), 450);
+    const t2 = setTimeout(() => setGone(true), 750);
     return () => { clearTimeout(t1); clearTimeout(t2); };
   }, []);
   if (gone) return null;
   return (
-    <div aria-hidden="true" className={`r5-splash fixed inset-0 z-[100] bg-navy text-white flex flex-col items-center justify-center gap-5 transition-opacity duration-500 ${hide ? "opacity-0 pointer-events-none" : "opacity-100"}`}>
+    <div aria-hidden="true" className={`r5-splash fixed inset-0 z-[100] bg-navy text-white flex flex-col items-center justify-center gap-5 transition-opacity duration-300 ${hide ? "opacity-0 pointer-events-none" : "opacity-100"}`}>
       <div className="absolute w-[70vmin] h-[70vmin] rounded-full bg-r5red/20 blur-3xl" />
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/escut.png" alt="" width={160} height={160} fetchPriority="high" decoding="sync" className="relative r5-splash-logo w-40 h-40 drop-shadow-[0_10px_30px_rgba(0,0,0,.45)]" />

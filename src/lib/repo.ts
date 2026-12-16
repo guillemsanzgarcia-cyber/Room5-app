@@ -52,17 +52,19 @@ export const getMe = cache(async (): Promise<Me | null> => {
   const sb = await supabaseServer();
   const { data: auth } = await sb.auth.getUser();
   if (!auth.user) return null;
-  const { data: p } = await sb.from("profiles").select("*, plan:plans(*)").eq("id", auth.user.id).single();
-  if (!p) return null;
   const { from, to } = monthRange();
-  const { data: bs } = await sb
-    .from("bookings")
-    .select("status, used_extra, session:sessions!inner(starts_at, class_type:class_types(kind))")
-    .eq("user_id", auth.user.id)
-    .neq("status", "cancel·lada")
-    .eq("used_extra", false)
-    .gte("session.starts_at", from.toISOString())
-    .lt("session.starts_at", to.toISOString());
+  // perfil i sessions del mes a la vegada
+  const [{ data: p }, { data: bs }] = await Promise.all([
+    sb.from("profiles").select("*, plan:plans(*)").eq("id", auth.user.id).single(),
+    sb.from("bookings")
+      .select("status, used_extra, session:sessions!inner(starts_at, class_type:class_types(kind))")
+      .eq("user_id", auth.user.id)
+      .neq("status", "cancel·lada")
+      .eq("used_extra", false)
+      .gte("session.starts_at", from.toISOString())
+      .lt("session.starts_at", to.toISOString()),
+  ]);
+  if (!p) return null;
   let usedGuided = 0, usedOpen = 0;
   for (const b of (bs ?? []) as unknown as { session: { class_type: { kind: string } } }[]) {
     if (b.session.class_type.kind === "dirigida") usedGuided++; else usedOpen++;

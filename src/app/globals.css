@@ -31,5 +31,5 @@ button { cursor: pointer; }
 @keyframes r5-pop { from { transform: scale(.7); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes r5-bar { from { width: 0; } to { width: 100%; } }
 .r5-splash-logo { animation: r5-pop .5s cubic-bezier(.2,.9,.3,1.2) both; }
-.r5-splash-bar { animation: r5-bar .9s ease-out both; }
+.r5-splash-bar { animation: r5-bar .45s ease-out both; }
 @media (prefers-reduced-motion: reduce) { .r5-splash-logo, .r5-splash-bar { animation: none; } }
