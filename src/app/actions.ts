@@ -206,3 +206,66 @@ export async function openWeekInline(monday: string): Promise<ActionResult> {
   if (r.error) return { ok: false, message: r.error };
   return { ok: true, message: `${r.count} classes creades amb l'horari habitual.` };
 }
+
+// ---------------------------------------------------------------- socis: espera, avisos, resultats, marques, perfil
+
+export async function joinWaitlistAction(sessionId: string): Promise<ActionResult> {
+  const r = await repo.joinWaitlist(sessionId);
+  revalidatePath("/", "layout");
+  return r.error ? { ok: false, message: r.error } : { ok: true, message: `T'has apuntat a la llista d'espera (posició ${r.pos}). Si s'allibera una plaça, entraràs sol i t'avisarem.` };
+}
+
+export async function leaveWaitlistAction(sessionId: string): Promise<ActionResult> {
+  const err = await repo.leaveWaitlist(sessionId);
+  revalidatePath("/", "layout");
+  return err ? { ok: false, message: err } : { ok: true, message: "Has sortit de la llista d'espera." };
+}
+
+export async function peopleAction(sessionId: string): Promise<string[]> {
+  return repo.getPeople(sessionId);
+}
+
+export async function markNoticesReadAction() {
+  await repo.markNoticesRead();
+  revalidatePath("/");
+}
+
+export async function saveResultAction(form: FormData) {
+  const err = await repo.saveResult(String(form.get("wod_id")), String(form.get("score") ?? "").trim(), form.get("rx") === "on", String(form.get("note") ?? "").trim() || null);
+  revalidatePath("/wod");
+  redirect(`/wod?day=${form.get("day")}${err ? "&error=" + encodeURIComponent(err) : ""}#wod-${form.get("wod_id")}`);
+}
+
+export async function toggleBumpAction(resultId: string) {
+  await repo.toggleBump(resultId);
+  revalidatePath("/wod");
+}
+
+export async function addPrAction(form: FormData) {
+  const unit = String(form.get("unit")) as "kg" | "reps" | "temps";
+  let value = Number(String(form.get("value") ?? "").replace(",", "."));
+  if (unit === "temps") {
+    const [m, s] = String(form.get("value") ?? "").split(":").map(Number);
+    value = (m || 0) * 60 + (s || 0);
+  }
+  const exercise = String(form.get("exercise") ?? "").trim();
+  const before = (await repo.getPrs()).filter((p) => p.exercise.toLowerCase() === exercise.toLowerCase() && p.unit === unit);
+  const err = await repo.addPr({ exercise, value, unit, day: String(form.get("day")), note: String(form.get("note") ?? "").trim() || null });
+  revalidatePath("/marques");
+  if (err) redirect(`/marques?error=${encodeURIComponent(err)}`);
+  const best = before.length ? (unit === "temps" ? Math.min(...before.map((p) => p.value)) : Math.max(...before.map((p) => p.value))) : null;
+  const isPr = best != null && (unit === "temps" ? value < best : value > best);
+  redirect(`/marques?${isPr ? "pr=" + encodeURIComponent(exercise) : "ok=1"}`);
+}
+
+export async function deletePrAction(form: FormData) {
+  await repo.deletePr(String(form.get("id")));
+  revalidatePath("/marques");
+  redirect("/marques");
+}
+
+export async function updateProfileAction(form: FormData) {
+  const err = await repo.updateMyProfile(String(form.get("full_name") ?? "").trim(), String(form.get("phone") ?? "").replace(/\s/g, ""));
+  revalidatePath("/", "layout");
+  redirect(`/perfil?${err ? "error=" + encodeURIComponent(err) : "ok=1"}`);
+}

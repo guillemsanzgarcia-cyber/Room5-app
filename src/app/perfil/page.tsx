@@ -1,23 +1,28 @@
 import { redirect } from "next/navigation";
 import { Meters } from "@/components/Meters";
-import { signOutAction } from "@/app/actions";
-import { getMe, getPlans } from "@/lib/repo";
+import Link from "next/link";
+import { signOutAction, updateProfileAction } from "@/app/actions";
+import { getMe, getMyPhone, getPlans } from "@/lib/repo";
 import { euros } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
 
 const lim = (n: number | null) => (n == null ? "il·limitades" : String(n));
 
-export default async function Perfil() {
+export default async function Perfil({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
+  const sp = await searchParams;
   const me = await getMe();
   if (!me) redirect("/login");
-  const plans = await getPlans();
+  const [plans, phone] = await Promise.all([getPlans(), getMyPhone()]);
   return (
     <div className="flex flex-col gap-6">
       <header>
         <h1 className="font-display font-extrabold text-4xl uppercase">{me.full_name}</h1>
         <div className="text-muted text-sm">{me.email}</div>
       </header>
+      <Link href="/marques" className="bg-white rounded-2xl p-4 flex items-center justify-between font-semibold">
+        <span>🏋️ Les meves marques i benchmarks</span><span className="text-r5blue">→</span>
+      </Link>
       <Meters me={me} />
       <section>
         <h2 className="font-display font-bold text-2xl uppercase mb-2">Tarifes</h2>
@@ -34,6 +39,16 @@ export default async function Perfil() {
           ))}
         </div>
         <p className="text-xs text-muted mt-3">Sessió solta 12 € · Entrenament personal 35 €. Per canviar de tarifa, parla amb l&apos;equip (aviat es podrà fer des d&apos;aquí).</p>
+      </section>
+      <section>
+        <h2 className="font-display font-bold text-2xl uppercase mb-2">Les meves dades</h2>
+        {sp.ok && <div className="bg-emerald-50 text-emerald-800 rounded-xl p-3 text-sm mb-2">Desat ✔</div>}
+        {sp.error && <div className="bg-red-50 text-r5red rounded-xl p-3 text-sm mb-2">{sp.error}</div>}
+        <form action={updateProfileAction} className="bg-white rounded-2xl p-4 grid sm:grid-cols-[1fr_1fr_auto] gap-2">
+          <input name="full_name" defaultValue={me.full_name} required placeholder="Nom i cognoms" className="h-11 rounded-xl border border-slate-300 px-3" />
+          <input name="phone" defaultValue={phone} inputMode="tel" placeholder="Telèfon (WhatsApp)" className="h-11 rounded-xl border border-slate-300 px-3" />
+          <button className="h-11 px-4 rounded-xl bg-navy text-white font-semibold">Desar</button>
+        </form>
       </section>
       <form action={signOutAction} className="md:hidden"><button className="text-sm text-muted underline">Tancar sessió</button></form>
     </div>

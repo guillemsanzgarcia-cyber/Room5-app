@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Constancy } from "@/components/Constancy";
 import { Meters } from "@/components/Meters";
+import { Notices } from "@/components/Notices";
 import { SessionCard } from "@/components/SessionCard";
 import { WodCard } from "@/components/WodCard";
-import { getClassTypes, getMe, getMyUpcoming, getWods } from "@/lib/repo";
+import { getClassTypes, getMe, getMyUpcoming, getNotices, getStats, getWods } from "@/lib/repo";
 import { madridDate } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
@@ -11,7 +13,8 @@ export const dynamic = "force-dynamic";
 export default async function Home() {
   const me = await getMe();
   if (!me) redirect("/login");
-  const [upcoming, wods, types] = await Promise.all([getMyUpcoming(), getWods(madridDate()), getClassTypes()]);
+  const [upcoming, wods, types, notices, stats] = await Promise.all([getMyUpcoming(), getWods(madridDate()), getClassTypes(), getNotices(), getStats(me)]);
+  const next = upcoming[0];
   const first = me.full_name.split(" ")[0];
 
   return (
@@ -20,6 +23,20 @@ export default async function Home() {
         <div className="text-muted text-sm">Hola, {first} 👋</div>
         <h1 className="font-display font-extrabold text-4xl uppercase">A entrenar!</h1>
       </header>
+
+      <Notices list={notices} />
+
+      {next && (
+        <Link href="/reserves" className="block rounded-3xl p-5 text-white" style={{ background: `linear-gradient(135deg, ${next.color}, #0D1B2E)` }}>
+          <div className="text-xs uppercase tracking-wide opacity-80">La teva propera classe</div>
+          <div className="font-display font-extrabold text-3xl uppercase mt-1">{next.class_name}</div>
+          <div className="text-sm opacity-90 first-letter:uppercase">
+            {new Intl.DateTimeFormat("ca-ES", { timeZone: "Europe/Madrid", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(next.starts_at))} · {next.space}
+          </div>
+        </Link>
+      )}
+
+      <Constancy st={stats} />
 
       <Meters me={me} />
 

@@ -25,6 +25,8 @@ export type Session = {
   title: string | null;
   cancelled: boolean;
   myBookingId: string | null;
+  waiting: number;
+  myWait: number; // 0 = no estic a la cua; si no, la meva posició
 };
 
 export type Me = {
@@ -63,3 +65,9 @@ export type SessionInput = {
   day: string; start: string; end: string; class_type_id: string;
   title: string | null; space: string; capacity: number;
 };
+
+export type Notice = { id: string; body: string; link: string | null; read: boolean; created_at: string };
+export type BoardRow = { id: string; user_id: string; name: string; score: string; rx: boolean; note: string | null; bumps: number; bumped: boolean };
+export type Pr = { id: string; exercise: string; value: number; unit: "kg" | "reps" | "temps"; day: string; note: string | null };
+export type Activity = { id: string; full_name: string; phone: string | null; plan_id: string | null; last_visit: string | null; last30: number; prev30: number };
+export type Stats = { monthVisits: number; monthTarget: number | null; weekStreak: number; lastVisit: string | null };

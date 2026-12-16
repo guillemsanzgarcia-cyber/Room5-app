@@ -3,7 +3,7 @@
 import { CLASS_TYPES, DEMO_USER_ID, PLANS, demo, demoGenerateWeek, demoId } from "./demo";
 import { DEMO_MODE, supabaseServer } from "./supabase";
 import { addDays, madridDate, madridToDate } from "./time";
-import type { ClassType, Me, Member, Plan, Session, SessionInput, TemplateRow, Wod } from "./types";
+import type { Activity, BoardRow, ClassType, Me, Member, Notice, Plan, Pr, Session, SessionInput, Stats, TemplateRow, Wod } from "./types";
 
 // ---------------------------------------------------------------- lectura
 
@@ -89,6 +89,8 @@ export async function getSessions(day: string, days = 1, includeCancelled = fals
           id: x.id, starts_at: x.starts_at, ends_at: x.ends_at, class_type_id: ct.id, class_name: x.title || ct.name, title: x.title, cancelled: x.cancelled,
           kind: ct.kind, color: ct.color, space: x.space, capacity: x.capacity, coach: x.coach,
           booked: Math.min(x.capacity, x.fakeBooked + real.length), myBookingId: mine?.id ?? null,
+          waiting: s.waitlist.filter((w) => w.session_id === x.id).length,
+          myWait: (() => { const q = s.waitlist.filter((w) => w.session_id === x.id).sort((a, b) => a.at - b.at); const i = q.findIndex((w) => w.user_id === DEMO_USER_ID); return i + 1; })(),
         };
       });
   }
@@ -102,12 +104,14 @@ export async function getSessions(day: string, days = 1, includeCancelled = fals
     sb.rpc("session_counts", { p_from: from.toISOString(), p_to: to.toISOString() }),
     sb.from("bookings").select("id, session_id").eq("user_id", auth.user?.id ?? "").eq("status", "reservada"),
   ]);
-  const countMap = new Map<string, number>(((counts ?? []) as { session_id: string; booked: number }[]).map((c) => [c.session_id, c.booked]));
+  type Count = { session_id: string; booked: number; waiting: number; my_wait: number };
+  const countMap = new Map<string, Count>(((counts ?? []) as Count[]).map((c) => [c.session_id, c]));
   const mineMap = new Map((mine ?? []).map((b) => [b.session_id, b.id]));
   return (ses ?? []).map((x) => ({
     id: x.id, starts_at: x.starts_at, ends_at: x.ends_at, class_type_id: x.class_type_id,
     class_name: x.title || x.class_type.name, title: x.title, cancelled: x.cancelled, kind: x.class_type.kind, color: x.class_type.color, space: x.space,
-    capacity: x.capacity, coach: x.coach, booked: countMap.get(x.id) ?? 0, myBookingId: mineMap.get(x.id) ?? null,
+    capacity: x.capacity, coach: x.coach, booked: countMap.get(x.id)?.booked ?? 0, myBookingId: mineMap.get(x.id) ?? null,
+    waiting: countMap.get(x.id)?.waiting ?? 0, myWait: countMap.get(x.id)?.my_wait ?? 0,
   }));
 }
 
@@ -364,4 +368,203 @@ export async function copyWeek(fromMonday: string, toMonday: string): Promise<{ 
   const sb = await supabaseServer();
   const { error } = await sb.from("sessions").insert(rows);
   return error ? { error: friendly(error.message) } : { count: rows.length };
+}
+
+// ---------------------------------------------------------------- llista d'espera
+
+export async function joinWaitlist(sessionId: string): Promise<{ pos?: number; error?: string }> {
+  if (DEMO_MODE) {
+    const s = demo();
+    const ses = s.sessions.find((x) => x.id === sessionId);
+    if (!ses || new Date(ses.starts_at).getTime() - Date.now() < 3600_000) return { error: "La llista d'espera es tanca 1 hora abans de la classe" };
+    if (!s.waitlist.some((w) => w.session_id === sessionId && w.user_id === DEMO_USER_ID))
+      s.waitlist.push({ session_id: sessionId, user_id: DEMO_USER_ID, at: Date.now() });
+    return { pos: s.waitlist.filter((w) => w.session_id === sessionId).length };
+  }
+  const sb = await supabaseServer();
+  const { data, error } = await sb.rpc("join_waitlist", { p_session: sessionId });
+  return error ? { error: error.message } : { pos: data as number };
+}
+
+export async function leaveWaitlist(sessionId: string): Promise<string | null> {
+  if (DEMO_MODE) {
+    const s = demo();
+    s.waitlist = s.waitlist.filter((w) => !(w.session_id === sessionId && w.user_id === DEMO_USER_ID));
+    return null;
+  }
+  const sb = await supabaseServer();
+  const { error } = await sb.rpc("leave_waitlist", { p_session: sessionId });
+  return error ? error.message : null;
+}
+
+/** Noms de pila de qui ve a la classe */
+export async function getPeople(sessionId: string): Promise<string[]> {
+  if (DEMO_MODE) {
+    const ses = demo().sessions.find((x) => x.id === sessionId);
+    const fake = ["Laia", "Marc", "Núria", "Pau", "Jordi", "Anna", "Oriol", "Marta", "Pol", "Clara", "Arnau", "Júlia", "Gerard", "Berta", "Roger", "Ona", "Xavi", "Sara", "Albert", "Mireia"];
+    const real = (await getAttendees(sessionId)).map((n) => n.split(" ")[0]);
+    return [...real, ...fake.slice(0, ses?.fakeBooked ?? 0)];
+  }
+  const sb = await supabaseServer();
+  const { data } = await sb.rpc("session_people", { p_session: sessionId });
+  return ((data ?? []) as { name: string }[]).map((r) => r.name);
+}
+
+// ---------------------------------------------------------------- avisos
+
+export async function getNotices(): Promise<Notice[]> {
+  if (DEMO_MODE) return demo().notices.filter((n) => n.user_id === DEMO_USER_ID).slice(-10).reverse();
+  const sb = await supabaseServer();
+  const { data } = await sb.from("notifications").select("id, body, link, read, created_at").order("created_at", { ascending: false }).limit(10);
+  return data ?? [];
+}
+
+export async function markNoticesRead(): Promise<void> {
+  if (DEMO_MODE) { demo().notices.forEach((n) => (n.read = true)); return; }
+  const sb = await supabaseServer();
+  const { data: auth } = await sb.auth.getUser();
+  await sb.from("notifications").update({ read: true }).eq("user_id", auth.user?.id ?? "").eq("read", false);
+}
+
+// ---------------------------------------------------------------- resultats del WOD
+
+export async function getBoard(wodId: string): Promise<BoardRow[]> {
+  if (DEMO_MODE) {
+    const s = demo();
+    return s.results.filter((r) => r.wod_id === wodId).map((r) => ({
+      id: r.id, user_id: r.user_id, score: r.score, rx: r.rx, note: r.note,
+      name: s.members.find((m) => m.id === r.user_id)?.full_name ?? "?",
+      bumps: r.bumpers.length, bumped: r.bumpers.includes(DEMO_USER_ID),
+    })).sort((a, b) => Number(b.rx) - Number(a.rx));
+  }
+  const sb = await supabaseServer();
+  const { data } = await sb.rpc("wod_board", { p_wod: wodId });
+  return (data ?? []) as BoardRow[];
+}
+
+export async function saveResult(wodId: string, score: string, rx: boolean, note: string | null): Promise<string | null> {
+  if (!score.trim()) return "Escriu el resultat";
+  if (DEMO_MODE) {
+    const s = demo();
+    const r = s.results.find((x) => x.wod_id === wodId && x.user_id === DEMO_USER_ID);
+    if (r) Object.assign(r, { score, rx, note });
+    else s.results.push({ id: `r${Date.now()}`, wod_id: wodId, user_id: DEMO_USER_ID, score, rx, note, bumpers: [] });
+    return null;
+  }
+  const sb = await supabaseServer();
+  const { data: auth } = await sb.auth.getUser();
+  const { error } = await sb.from("results").upsert({ wod_id: wodId, user_id: auth.user?.id, score, rx, note }, { onConflict: "wod_id,user_id" });
+  return error ? error.message : null;
+}
+
+export async function toggleBump(resultId: string): Promise<void> {
+  if (DEMO_MODE) {
+    const r = demo().results.find((x) => x.id === resultId);
+    if (r) r.bumpers = r.bumpers.includes(DEMO_USER_ID) ? r.bumpers.filter((x) => x !== DEMO_USER_ID) : [...r.bumpers, DEMO_USER_ID];
+    return;
+  }
+  const sb = await supabaseServer();
+  const { data: auth } = await sb.auth.getUser();
+  const uid = auth.user?.id ?? "";
+  const { data } = await sb.from("result_bumps").select("result_id").eq("result_id", resultId).eq("user_id", uid);
+  if (data?.length) await sb.from("result_bumps").delete().eq("result_id", resultId).eq("user_id", uid);
+  else await sb.from("result_bumps").insert({ result_id: resultId, user_id: uid });
+}
+
+// ---------------------------------------------------------------- marques personals
+
+export async function getPrs(): Promise<Pr[]> {
+  if (DEMO_MODE) return demo().prs.filter((p) => p.user_id === DEMO_USER_ID).sort((a, b) => b.day.localeCompare(a.day));
+  const sb = await supabaseServer();
+  const { data } = await sb.from("prs").select("id, exercise, value, unit, day, note").order("day", { ascending: false });
+  return (data ?? []).map((p) => ({ ...p, value: Number(p.value) }));
+}
+
+export async function addPr(p: Omit<Pr, "id">): Promise<string | null> {
+  if (!p.exercise.trim() || !(p.value > 0)) return "Falten dades";
+  if (DEMO_MODE) { demo().prs.push({ id: `p${Date.now()}`, user_id: DEMO_USER_ID, ...p }); return null; }
+  const sb = await supabaseServer();
+  const { data: auth } = await sb.auth.getUser();
+  const { error } = await sb.from("prs").insert({ ...p, user_id: auth.user?.id });
+  return error ? error.message : null;
+}
+
+export async function deletePr(id: string): Promise<void> {
+  if (DEMO_MODE) { const s = demo(); s.prs = s.prs.filter((p) => p.id !== id); return; }
+  const sb = await supabaseServer();
+  await sb.from("prs").delete().eq("id", id);
+}
+
+// ---------------------------------------------------------------- constància i activitat
+
+/** Entrenaments del soci: aquest mes, objectiu de la tarifa i setmanes seguides venint */
+export async function getStats(me: Me): Promise<Stats> {
+  const now = Date.now();
+  let visits: number[] = [];
+  if (DEMO_MODE) {
+    const s = demo();
+    visits = s.bookings.filter((b) => b.user_id === me.id && b.status === "reservada")
+      .map((b) => new Date(s.sessions.find((x) => x.id === b.session_id)!.starts_at).getTime()).filter((t) => t <= now);
+  } else {
+    const sb = await supabaseServer();
+    const since = new Date(now - 120 * 86400_000).toISOString();
+    const { data } = await sb.from("bookings").select("session:sessions!inner(starts_at)")
+      .eq("user_id", me.id).eq("status", "reservada").gte("session.starts_at", since).lte("session.starts_at", new Date(now).toISOString());
+    visits = ((data ?? []) as unknown as { session: { starts_at: string } }[]).map((b) => new Date(b.session.starts_at).getTime());
+  }
+  const month = madridDate().slice(0, 7);
+  const monthVisits = visits.filter((t) => madridDate(new Date(t)).slice(0, 7) === month).length;
+  // setmanes seguides amb almenys 1 entreno (la setmana actual compta si ja n'hi ha, si no, no trenca la ratxa)
+  const weekOf = (t: number) => mondayOfMs(t);
+  const weeks = new Set(visits.map(weekOf));
+  let streak = 0;
+  let w = weekOf(now);
+  if (!weeks.has(w)) w -= 7 * 86400_000;
+  while (weeks.has(w)) { streak++; w -= 7 * 86400_000; }
+  const target = me.plan ? me.plan.guided_per_month ?? 20 : null;
+  return { monthVisits, monthTarget: target, weekStreak: streak, lastVisit: visits.length ? new Date(Math.max(...visits)).toISOString() : null };
+}
+
+function mondayOfMs(t: number): number {
+  const day = madridDate(new Date(t));
+  const [y, m, d] = day.split("-").map(Number);
+  const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay() || 7;
+  return Date.UTC(y, m - 1, d - wd + 1);
+}
+
+export async function getActivity(): Promise<Activity[]> {
+  if (DEMO_MODE) {
+    const s = demo();
+    const ago = (d: number) => new Date(Date.now() - d * 86400_000).toISOString();
+    const fake: Record<string, [number | null, number, number]> = { m2: [1, 14, 12], m3: [16, 2, 9], m4: [3, 18, 20], m5: [24, 1, 6] };
+    return s.members.filter((m) => m.role === "soci").map((m) => {
+      const [d, l, p] = fake[m.id] ?? [null, 0, 0];
+      return { id: m.id, full_name: m.full_name, phone: s.phones[m.id] ?? null, plan_id: m.plan_id, last_visit: d == null ? null : ago(d), last30: l, prev30: p };
+    });
+  }
+  const sb = await supabaseServer();
+  const { data } = await sb.rpc("member_activity");
+  return (data ?? []) as Activity[];
+}
+
+export async function getMyPhone(): Promise<string> {
+  if (DEMO_MODE) return demo().phones[DEMO_USER_ID] ?? "";
+  const sb = await supabaseServer();
+  const { data: auth } = await sb.auth.getUser();
+  const { data } = await sb.from("profiles").select("phone").eq("id", auth.user?.id ?? "").single();
+  return data?.phone ?? "";
+}
+
+export async function updateMyProfile(full_name: string, phone: string): Promise<string | null> {
+  if (!full_name.trim()) return "Escriu el teu nom";
+  if (DEMO_MODE) {
+    const s = demo();
+    s.members.find((m) => m.id === DEMO_USER_ID)!.full_name = full_name;
+    s.phones[DEMO_USER_ID] = phone;
+    return null;
+  }
+  const sb = await supabaseServer();
+  const { data: auth } = await sb.auth.getUser();
+  const { error } = await sb.from("profiles").update({ full_name, phone: phone || null }).eq("id", auth.user?.id ?? "");
+  return error ? error.message : null;
 }
