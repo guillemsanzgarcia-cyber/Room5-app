@@ -1,4 +1,4 @@
-import { signInAction } from "@/app/actions";
+import { signInAction, signInPasswordAction } from "@/app/actions";
 
 export default async function Login({ searchParams }: { searchParams: Promise<{ sent?: string; error?: string }> }) {
   const sp = await searchParams;
@@ -11,11 +11,23 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
         {sp.sent ? (
           <div className="mt-5 bg-navy-2 rounded-2xl p-4 text-sm">📩 Mira el correu (també el correu brossa) i toca l&apos;enllaç <b>en aquest mateix navegador</b>. <a href="/login" className="underline text-soft block mt-2">Tornar a enviar</a></div>
         ) : (
-          <form action={signInAction} className="mt-5 flex flex-col gap-3">
-            <input name="email" type="email" required placeholder="el-teu@correu.com"
-              className="h-12 rounded-xl px-4 text-navy bg-white" />
-            <button className="h-12 rounded-xl bg-r5red font-semibold">Enviar enllaç</button>
-          </form>
+          <>
+            <form action={signInAction} className="mt-5 flex flex-col gap-3">
+              <input name="email" type="email" required placeholder="el-teu@correu.com"
+                className="h-12 rounded-xl px-4 text-navy bg-white" />
+              <button className="h-12 rounded-xl bg-r5red font-semibold">Enviar enllaç</button>
+            </form>
+            <details className="mt-4 text-sm">
+              <summary className="cursor-pointer text-soft">Tinc contrasenya</summary>
+              <form action={signInPasswordAction} className="mt-3 flex flex-col gap-3">
+                <input name="email" type="email" required placeholder="el-teu@correu.com"
+                  className="h-12 rounded-xl px-4 text-navy bg-white" />
+                <input name="password" type="password" required placeholder="Contrasenya"
+                  className="h-12 rounded-xl px-4 text-navy bg-white" />
+                <button className="h-12 rounded-xl bg-white text-navy font-semibold">Entrar</button>
+              </form>
+            </details>
+          </>
         )}
         {sp.error && <p className="text-sm text-red-300 mt-3">{sp.error}</p>}
       </div>

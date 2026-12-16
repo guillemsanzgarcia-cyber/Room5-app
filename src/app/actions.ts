@@ -67,6 +67,17 @@ export async function signInAction(form: FormData) {
   redirect(error ? `/login?error=${encodeURIComponent(error.message)}` : "/login?sent=1");
 }
 
+export async function signInPasswordAction(form: FormData) {
+  if (DEMO_MODE) redirect("/");
+  const sb = await supabaseServer();
+  const { error } = await sb.auth.signInWithPassword({
+    email: String(form.get("email") ?? "").trim(),
+    password: String(form.get("password") ?? ""),
+  });
+  if (error) redirect(`/login?error=${encodeURIComponent("Correu o contrasenya incorrectes")}`);
+  redirect("/");
+}
+
 export async function signOutAction() {
   if (!DEMO_MODE) {
     const sb = await supabaseServer();
