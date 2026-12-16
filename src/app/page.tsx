@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Constancy } from "@/components/Constancy";
+import { Countdown } from "@/components/Countdown";
 import { Meters } from "@/components/Meters";
 import { Notices } from "@/components/Notices";
 import { Upgrade } from "@/components/Upgrade";
 import { SessionCard } from "@/components/SessionCard";
 import { WodCard } from "@/components/WodCard";
-import { getClassTypes, getMe, getMyUpcoming, getNotices, getPlans, getStats, getWods } from "@/lib/repo";
+import { getClassTypes, getMe, getMyUpcoming, getNextOpenClass, getNotices, getPlans, getStats, getWods } from "@/lib/repo";
 import { madridDate } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +17,7 @@ export default async function Home() {
   if (!me) redirect("/login");
   const [upcoming, wods, types, notices, stats, plans] = await Promise.all([getMyUpcoming(), getWods(madridDate()), getClassTypes(), getNotices(), getStats(me), getPlans()]);
   const next = upcoming[0];
+  const suggestion = next ? null : await getNextOpenClass();
   const first = me.full_name.split(" ")[0];
 
   return (
@@ -31,10 +33,18 @@ export default async function Home() {
         <Link href="/reserves" className="block rounded-3xl p-5 text-white" style={{ background: `linear-gradient(135deg, ${next.color}, #0D1B2E)` }}>
           <div className="text-xs uppercase tracking-wide opacity-80">La teva propera classe</div>
           <div className="font-display font-extrabold text-3xl uppercase mt-1">{next.class_name}</div>
+          <div className="font-semibold mt-2"><Countdown to={next.starts_at} /></div>
           <div className="text-sm opacity-90 first-letter:uppercase">
             {new Intl.DateTimeFormat("ca-ES", { timeZone: "Europe/Madrid", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(next.starts_at))} · {next.space}
           </div>
         </Link>
+      )}
+
+      {suggestion && (
+        <section>
+          <h2 className="font-display font-bold text-2xl uppercase mb-2">Propera classe amb places</h2>
+          <SessionCard s={suggestion} showDay />
+        </section>
       )}
 
       <Constancy st={stats} />

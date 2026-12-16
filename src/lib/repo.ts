@@ -1,5 +1,6 @@
 // Totes les lectures i escriptures de dades passen per aquí.
 // En MODE DEMO fa servir dades en memòria; si no, Supabase.
+import { cache } from "react";
 import { CLASS_TYPES, DEMO_USER_ID, PLANS, demo, demoGenerateWeek, demoId } from "./demo";
 import { DEMO_MODE, supabaseServer } from "./supabase";
 import { addDays, madridDate, madridToDate } from "./time";
@@ -29,7 +30,7 @@ function monthRange(now = new Date()) {
   return { from: madridToDate(first, "00:00"), to: madridToDate(next, "00:00") };
 }
 
-export async function getMe(): Promise<Me | null> {
+export const getMe = cache(async (): Promise<Me | null> => {
   if (DEMO_MODE) {
     const s = demo();
     const m = s.members.find((x) => x.id === DEMO_USER_ID)!;
@@ -70,7 +71,7 @@ export async function getMe(): Promise<Me | null> {
     id: p.id, full_name: p.full_name, email: auth.user.email ?? "", role: p.role,
     plan: p.plan ?? null, extra_credits: p.extra_credits, usedGuided, usedOpen,
   };
-}
+});
 
 /** Sessions d'un dia (YYYY-MM-DD, hora de Madrid) amb places ocupades i si les tinc reservades */
 export async function getSessions(day: string, days = 1, includeCancelled = false): Promise<Session[]> {
@@ -116,10 +117,40 @@ export async function getSessions(day: string, days = 1, includeCancelled = fals
 }
 
 export async function getMyUpcoming(): Promise<Session[]> {
-  const today = madridDate();
-  const all = await getSessions(today, 14);
   const now = Date.now();
-  return all.filter((s) => s.myBookingId && new Date(s.starts_at).getTime() > now);
+  if (DEMO_MODE) {
+    const all = await getSessions(madridDate(), 14);
+    return all.filter((s) => s.myBookingId && new Date(s.starts_at).getTime() > now);
+  }
+  // Només les meves reserves (abans es carregaven totes les classes de 2 setmanes)
+  const sb = await supabaseServer();
+  const { data: auth } = await sb.auth.getUser();
+  const { data } = await sb.from("bookings")
+    .select("id, session:sessions!inner(*, class_type:class_types(*))")
+    .eq("user_id", auth.user?.id ?? "").eq("status", "reservada")
+    .gt("session.starts_at", new Date(now).toISOString())
+    .order("session(starts_at)").limit(10);
+  type Row = { id: string; session: { id: string; starts_at: string; ends_at: string; class_type_id: string; title: string | null; cancelled: boolean; space: string; capacity: number; coach: string | null; class_type: { name: string; kind: "dirigida" | "lliure"; color: string } } };
+  const rows = ((data ?? []) as unknown as Row[]).sort((a, b) => a.session.starts_at.localeCompare(b.session.starts_at));
+  if (!rows.length) return [];
+  const { data: counts } = await sb.rpc("session_counts", { p_from: rows[0].session.starts_at, p_to: new Date(new Date(rows[rows.length - 1].session.starts_at).getTime() + 1000).toISOString() });
+  const cm = new Map(((counts ?? []) as { session_id: string; booked: number }[]).map((c) => [c.session_id, c.booked]));
+  return rows.map(({ id, session: x }) => ({
+    id: x.id, starts_at: x.starts_at, ends_at: x.ends_at, class_type_id: x.class_type_id,
+    class_name: x.title || x.class_type.name, title: x.title, cancelled: x.cancelled, kind: x.class_type.kind, color: x.class_type.color,
+    space: x.space, capacity: x.capacity, coach: x.coach, booked: cm.get(x.id) ?? 0, myBookingId: id, waiting: 0, myWait: 0,
+  }));
+}
+
+/** La propera classe dirigida amb places (per suggerir-la a l'Inici) */
+export async function getNextOpenClass(): Promise<Session | null> {
+  const now = Date.now();
+  for (let i = 0; i < 3; i++) {
+    const list = await getSessions(addDays(madridDate(), i));
+    const s = list.find((x) => x.kind === "dirigida" && !x.myBookingId && x.booked < x.capacity && new Date(x.starts_at).getTime() - now > 30 * 60_000);
+    if (s) return s;
+  }
+  return null;
 }
 
 export async function getWods(day: string): Promise<Wod[]> {

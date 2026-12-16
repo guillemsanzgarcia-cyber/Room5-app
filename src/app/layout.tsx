@@ -12,6 +12,7 @@ export const metadata: Metadata = {
   title: "Room5",
   description: "Reserves, WOD i botiga del club Room5 Manresa",
   manifest: "/manifest.webmanifest",
+  icons: { icon: "/icon.svg", apple: "/apple-touch-icon.png" },
   appleWebApp: { capable: true, title: "Room5", statusBarStyle: "black-translucent" },
 };
 export const viewport: Viewport = { themeColor: "#0D1B2E", width: "device-width", initialScale: 1 };

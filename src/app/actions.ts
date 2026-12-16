@@ -270,3 +270,18 @@ export async function updateProfileAction(form: FormData) {
   revalidatePath("/", "layout");
   redirect(`/perfil?${err ? "error=" + encodeURIComponent(err) : "ok=1"}`);
 }
+
+/** Reserva diverses franges seguides d'Open Box d'una vegada */
+export async function bookManyAction(sessionIds: string[]): Promise<ActionResult> {
+  let done = 0;
+  for (const id of sessionIds) {
+    const err = await repo.bookSession(id);
+    if (err) {
+      revalidatePath("/", "layout");
+      return { ok: done > 0, message: done ? `Reservades ${done} franges. La següent no s'ha pogut: ${err}` : err };
+    }
+    done++;
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, message: done === 1 ? "Reserva feta! 💪" : `${done} franges reservades (${done * 30} min) 💪` };
+}

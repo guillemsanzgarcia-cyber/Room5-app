@@ -1,4 +1,5 @@
 "use client";
+import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { bookAction, cancelAction, joinWaitlistAction, leaveWaitlistAction, peopleAction } from "@/app/actions";
 import type { Session } from "@/lib/types";
@@ -17,10 +18,12 @@ export function SessionCard({ s, showDay = false }: { s: Session; showDay?: bool
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ ok: boolean; message: string } | null>(null);
   const [people, setPeople] = useState<string[] | null>(null);
-  const free = s.capacity - s.booked;
+  const [opt, setOpt] = useState<null | "in" | "out">(null); // resposta immediata abans que contesti el servidor
+  const router = useRouter();
+  const free = s.capacity - s.booked - (opt === "in" ? 1 : 0) + (opt === "out" ? 1 : 0);
   const startMs = new Date(s.starts_at).getTime();
   const past = startMs <= Date.now();
-  const mine = !!s.myBookingId;
+  const mine = opt === "in" ? true : opt === "out" ? false : !!s.myBookingId;
   const lateCancel = mine && startMs - Date.now() < 3600_000;
   const canWait = !mine && free <= 0 && startMs - Date.now() >= 3600_000;
   const color = seatColor(free, s.capacity);
@@ -29,14 +32,19 @@ export function SessionCard({ s, showDay = false }: { s: Session; showDay?: bool
     start(async () => {
       if (mine) {
         if (lateCancel && !confirm("Falta menys d'1 hora: si cancel·les, la sessió es descompta igualment. Vols cancel·lar?")) return;
-        setMsg(await cancelAction(s.myBookingId!));
+        setOpt("out");
+        const r = await cancelAction(s.myBookingId!);
+        setMsg(r); if (!r.ok) setOpt(null);
       } else if (s.myWait) {
         setMsg(await leaveWaitlistAction(s.id));
       } else if (free <= 0) {
         setMsg(await joinWaitlistAction(s.id));
       } else {
-        setMsg(await bookAction(s.id));
+        setOpt("in");
+        const r = await bookAction(s.id);
+        setMsg(r); if (!r.ok) setOpt(null);
       }
+      router.refresh();
     });
 
   const togglePeople = () =>
@@ -48,7 +56,7 @@ export function SessionCard({ s, showDay = false }: { s: Session; showDay?: bool
   else if (free <= 0) { label = canWait ? "Llista d'espera" : "Plena"; style = "bg-navy text-white"; }
 
   return (
-    <div className={`bg-white rounded-2xl p-4 border-2 ${mine ? "border-r5blue" : "border-transparent"} ${past ? "opacity-50" : ""}`}>
+    <div key={s.myBookingId ?? "none"} className={`bg-white rounded-2xl p-4 border-2 ${mine ? "border-r5blue" : "border-transparent"} ${past ? "opacity-50" : ""}`}>
       <div className="flex items-center gap-4">
         <div className="w-1.5 self-stretch rounded-full" style={{ background: s.color }} />
         <div className="w-16 shrink-0">
@@ -85,7 +93,7 @@ export function SessionCard({ s, showDay = false }: { s: Session; showDay?: bool
         <div className="pl-[5.5rem] mt-2 text-sm">
           {msg && <div className={msg.ok ? "text-emerald-700" : "text-r5red"}>{msg.message}</div>}
           {s.booked > 0 && (
-            <button onClick={togglePeople} className="text-r5blue text-xs font-semibold">{people ? "Amagar" : "Qui hi va?"}</button>
+            <button onClick={togglePeople} className="text-r5blue text-sm font-semibold py-3 -my-2 pr-4">{people ? "Amagar" : "Qui hi va?"}</button>
           )}
           {people && <div className="text-xs text-muted mt-1">{people.length ? people.join(", ") : "Encara ningú des de l'app."}</div>}
         </div>
