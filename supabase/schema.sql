@@ -10,7 +10,8 @@ create table if not exists plans (
   price_cents int not null,
   guided_per_month int,          -- null = il·limitat
   open_per_month int,            -- null = il·limitat
-  sort int not null default 0
+  sort int not null default 0,
+  public boolean not null default true   -- false = no surt a les tarifes (Entrenador)
 );
 
 -- ---------- Perfils de socis i staff ----------

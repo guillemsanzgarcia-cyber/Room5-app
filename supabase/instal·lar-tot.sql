@@ -11,7 +11,8 @@ create table if not exists plans (
   price_cents int not null,
   guided_per_month int,          -- null = il·limitat
   open_per_month int,            -- null = il·limitat
-  sort int not null default 0
+  sort int not null default 0,
+  public boolean not null default true   -- false = no surt a les tarifes (Entrenador)
 );
 
 -- ---------- Perfils de socis i staff ----------
@@ -779,3 +780,9 @@ create policy "edito el meu nom" on profiles for update using (id = auth.uid())
               and plan_id is not distinct from (select plan_id from profiles where id = auth.uid())
               and extra_credits = (select extra_credits from profiles where id = auth.uid())
               and active = (select active from profiles where id = auth.uid()));
+
+-- ---------- Tarifa Entrenador (0 €, tot il·limitat, no surt a les tarifes)
+alter table plans add column if not exists public boolean not null default true;
+insert into plans (id, name, price_cents, guided_per_month, open_per_month, sort, public)
+values ('entrenador','Entrenador',0,null,null,9,false)
+on conflict (id) do update set price_cents = 0, guided_per_month = null, open_per_month = null, public = false;

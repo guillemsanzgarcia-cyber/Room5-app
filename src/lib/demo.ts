@@ -10,6 +10,7 @@ export const PLANS: Plan[] = [
   { id: "regular", name: "Regular", price_cents: 7800, guided_per_month: 13, open_per_month: 4 },
   { id: "fiera", name: "Fiera", price_cents: 8800, guided_per_month: 20, open_per_month: null },
   { id: "infinity", name: "Infinity", price_cents: 9300, guided_per_month: null, open_per_month: null },
+  { id: "entrenador", name: "Entrenador", price_cents: 0, guided_per_month: null, open_per_month: null, public: false },
 ];
 
 export const CLASS_TYPES: ClassType[] = [

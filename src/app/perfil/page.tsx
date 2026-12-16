@@ -27,7 +27,7 @@ export default async function Perfil({ searchParams }: { searchParams: Promise<{
       <section>
         <h2 className="font-display font-bold text-2xl uppercase mb-2">Tarifes</h2>
         <div className="grid sm:grid-cols-2 gap-3">
-          {plans.map((p) => (
+          {plans.filter((p) => p.public !== false || me.plan?.id === p.id).map((p) => (
             <div key={p.id} className={`bg-white rounded-2xl p-4 border-2 ${me.plan?.id === p.id ? "border-r5red" : "border-transparent"}`}>
               <div className="flex justify-between items-baseline">
                 <div className="font-display font-bold text-xl uppercase">{p.name}</div>

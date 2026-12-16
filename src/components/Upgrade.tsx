@@ -10,7 +10,7 @@ export function Upgrade({ me, plans }: { me: Me; plans: Plan[] }) {
   const openOut = p.open_per_month != null && me.usedOpen >= p.open_per_month;
   if (!guidedOut && !openOut) return null;
   const next = plans
-    .filter((x) => x.id !== "casual-estudiant" && x.price_cents > p.price_cents)
+    .filter((x) => x.id !== "casual-estudiant" && x.public !== false && x.price_cents > p.price_cents)
     .sort((a, b) => a.price_cents - b.price_cents)[0];
   if (!next) return null;
   const lim = (n: number | null) => (n == null ? "il·limitades" : n);

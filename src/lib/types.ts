@@ -6,6 +6,7 @@ export type Plan = {
   price_cents: number;
   guided_per_month: number | null; // null = il·limitat
   open_per_month: number | null;
+  public?: boolean; // false = no surt a les tarifes (p. ex. Entrenador)
 };
 
 export type ClassType = { id: string; name: string; kind: Kind; color: string };
