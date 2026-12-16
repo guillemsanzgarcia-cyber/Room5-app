@@ -3,7 +3,7 @@ import { DayStrip } from "@/components/DayStrip";
 import { Countdown } from "@/components/Countdown";
 import { ClockButton } from "@/components/coach/ClockButton";
 import { getClocks, getInvites, getMe, getSessions } from "@/lib/repo";
-import { dayLabel, hhmm, madridDate } from "@/lib/time";
+import { addDays, dayLabel, hhmm, madridDate } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
 
@@ -22,13 +22,22 @@ function Ico({ d }: { d: string }) {
 
 export default async function CoachHome({ searchParams }: { searchParams: Promise<{ day?: string }> }) {
   const today = madridDate();
-  const day = (await searchParams).day ?? today;
-  const [me, sessions, clocks, invites] = await Promise.all([getMe(), getSessions(day), getClocks(), getInvites()]);
+  const asked = (await searchParams).day;
   const now = Date.now();
+  let day = asked ?? today;
+  const [me, first0, clocks, invites] = await Promise.all([getMe(), getSessions(day), getClocks(), getInvites()]);
+  let sessions = first0;
+  // Si avui ja s'han acabat totes les classes, ensenyem el següent dia amb classes
+  if (!asked) {
+    for (let i = 0; i < 3 && !sessions.some((s) => s.kind === "dirigida" && !s.cancelled && new Date(s.ends_at).getTime() > now); i++) {
+      day = addDays(day, 1);
+      sessions = await getSessions(day);
+    }
+  }
   const classes = sessions.filter((s) => s.kind === "dirigida" && !s.cancelled);
   const open = sessions.filter((s) => s.kind === "lliure" && !s.cancelled);
   const openBooked = open.reduce((a, s) => a + s.booked, 0);
-  const live = day === today
+  const live = day === today || !asked
     ? classes.find((s) => new Date(s.starts_at).getTime() <= now && new Date(s.ends_at).getTime() > now)
       ?? classes.find((s) => new Date(s.starts_at).getTime() > now)
     : undefined;
@@ -79,7 +88,7 @@ export default async function CoachHome({ searchParams }: { searchParams: Promis
 
       {/* Classes del dia */}
       <section className="flex flex-col gap-3">
-        <h2 className="font-display font-bold text-2xl uppercase">Classes</h2>
+        <h2 className="font-display font-bold text-2xl uppercase">Classes{day !== today && <span className="text-muted text-base normal-case font-sans font-semibold ml-2">{dayLabel(day, { weekday: "long", day: "numeric" })}</span>}</h2>
         <DayStrip selected={day} base="/entrenador" back={1} days={7} />
         {classes.length === 0 ? (
           <p className="bg-white rounded-2xl p-6 text-center text-muted">No hi ha classes dirigides aquest dia.</p>

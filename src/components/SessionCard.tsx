@@ -77,7 +77,7 @@ export function SessionCard({ s, showDay = false }: { s: Session; showDay?: bool
             <div className="h-1.5 w-12 shrink-0 rounded-full bg-slate-200 overflow-hidden">
               <div className="h-full" style={{ width: `${Math.min(100, (s.booked / s.capacity) * 100)}%`, background: color }} />
             </div>
-            <span className="text-xs font-semibold" style={{ color }}>
+            <span className="text-xs font-semibold whitespace-nowrap" style={{ color }}>
               {free <= 0 ? (s.waiting ? `Plena · ${s.waiting} en espera` : "Plena") : `${free} ${free === 1 ? "plaça" : "places"}`}
             </span>
           </div>
