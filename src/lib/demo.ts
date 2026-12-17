@@ -1,6 +1,6 @@
 // MODE DEMO: dades de prova en memòria, per veure l'app sense cap compte creat.
 // S'activa sola quan no hi ha claus de Supabase al fitxer .env.local.
-import type { BoardRow, ClassType, ClockIn, Invite, Member, Notice, Plan, Pr, TemplateRow, Wod } from "./types";
+import type { BoardRow, ClassType, ClockIn, Invite, Member, Notice, Payment, Plan, Pr, TemplateRow, Wod } from "./types";
 import { horari } from "./horari";
 import { addDays, madridDate, madridToDate, mondayOf } from "./time";
 
@@ -47,6 +47,8 @@ type Store = {
   phones: Record<string, string>;
   invites: Invite[];
   clocks: ClockIn[];
+  payments: Payment[];
+  discounts: { user_id: string; period: string; pct: number; reason: string }[];
 };
 
 export const DEMO_USER_ID = "demo-guillem";
@@ -55,7 +57,7 @@ function seed(): Store {
   const today = madridDate();
   const store: Store = {
     sessions: [], bookings: [], wods: [], generatedWeeks: new Set(),
-    waitlist: [], notices: [], results: [], prs: [], phones: { m3: "600111222" }, invites: [], clocks: [],
+    waitlist: [], notices: [], results: [], prs: [], phones: { m3: "600111222" }, invites: [], clocks: [], payments: [], discounts: [],
     template: horari().map((h, i) => ({ id: i + 1, weekday: h.weekday, start_time: h.start, end_time: h.end, class_type_id: h.type, space: h.space, capacity: h.capacity })),
     members: [
       { id: DEMO_USER_ID, full_name: "Guillem (prova)", email: "prova@room5.cat", plan_id: "regular", role: "staff", extra_credits: 0, active: true },
@@ -87,6 +89,13 @@ function seed(): Store {
   const now = Date.now();
   store.sessions.filter((x) => new Date(x.starts_at).getTime() < now && x.class_type_id === "wod").slice(0, 6)
     .forEach((x, i) => store.bookings.push({ id: `bp${i}`, session_id: x.id, user_id: DEMO_USER_ID, status: "reservada", used_extra: false }));
+  // quotes de prova d'aquest mes
+  const period = today.slice(0, 8) + "01";
+  store.payments.push(
+    { id: "pay1", user_id: "m2", name: "Laia Puig", amount_cents: 8800, method: "domiciliacio", concept: "quota", period, qty: 1, status: "pagat", note: null, created_at: new Date(Date.now() - 86400_000 * 10).toISOString() },
+    { id: "pay2", user_id: "m4", name: "Núria Vila", amount_cents: 9300, method: "efectiu", concept: "quota", period, qty: 1, status: "pagat", note: null, created_at: new Date(Date.now() - 3600_000 * 3).toISOString() },
+    { id: "pay3", user_id: "m3", name: "Marc Soler", amount_cents: 1200, method: "bizum", concept: "sessio_solta", period: null, qty: 1, status: "pagat", note: null, created_at: new Date(Date.now() - 3600_000).toISOString() },
+  );
   // socis apuntats a les classes d'avui (per passar llista)
   store.sessions.filter((x) => madridDate(new Date(x.starts_at)) === today && x.class_type_id !== "open")
     .forEach((x, i) => ["m2", "m3", "m4", "m5"].slice(0, 2 + (i % 3)).forEach((u, j) =>

@@ -7,6 +7,7 @@ const LINKS = [
   { href: "/admin/wod", label: "Carregar WOD" },
   { href: "/admin/classes", label: "Horari" },
   { href: "/admin/horari-habitual", label: "Horari habitual" },
+  { href: "/admin/caixa", label: "Caixa" },
   { href: "/admin/socis", label: "Socis" },
   { href: "/entrenador/alta", label: "Nova alta" },
   { href: "/entrenador/fitxar", label: "Fitxatges" },

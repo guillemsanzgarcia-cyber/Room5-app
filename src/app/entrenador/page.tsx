@@ -12,6 +12,7 @@ const TOOLS = [
   { href: "/entrenador/alta", label: "Nova alta", sub: "Preparar un soci nou", icon: "M12 5v14M5 12h14", tone: "bg-[#FCE9EA] text-r5red" },
   { href: "/admin/classes", label: "Horari", sub: "Moure i anul·lar classes", icon: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4", tone: "bg-[#FFF6D6] text-[#9A7A00]" },
   { href: "/admin/wod", label: "WOD", sub: "Carregar l'entreno", icon: "M6 7v10M18 7v10M3 9v6M21 9v6M6 12h12", tone: "bg-[#EAF6E3] text-[#3F7F1F]" },
+  { href: "/admin/caixa", label: "Caixa", sub: "Quotes i cobraments", icon: "M3 7h18v12H3zM3 11h18M7 15h3", tone: "bg-[#E6F6EF] text-[#137A4B]" },
   { href: "/entrenador/fitxar", label: "Fitxatges", sub: "Hores del staff", icon: "M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", tone: "bg-[#F1ECFA] text-[#6B44A8]" },
   { href: "/admin", label: "Admin", sub: "Tot el control", icon: "M4 21V10M10 21V4M16 21v-7M22 21H2", tone: "bg-[#E7EAF0] text-navy" },
 ];

@@ -87,3 +87,32 @@ export type RosterRow = {
 export type Invite = { email: string; full_name: string; phone: string | null; plan_id: string | null };
 
 export type ClockIn = { id: string; user_id: string; name: string; in_at: string; out_at: string | null };
+
+export type PayMethod = "efectiu" | "bizum" | "targeta" | "domiciliacio" | "transferencia";
+export type PayConcept = "quota" | "sessio_solta" | "personal" | "botiga" | "altres";
+
+export type Payment = {
+  id: string;
+  user_id: string | null;
+  name: string | null;
+  amount_cents: number;
+  method: PayMethod;
+  concept: PayConcept;
+  period: string | null; // "2026-12-01"
+  qty: number;
+  status: "pagat" | "pendent" | "fallat" | "anul·lat";
+  note: string | null;
+  created_at: string;
+};
+
+export type QuotaRow = {
+  user_id: string;
+  name: string;
+  phone: string | null;
+  plan_id: string;
+  plan_name: string;
+  price_cents: number;
+  pct: number; // descompte del mes
+  due_cents: number;
+  paid: Payment | null;
+};

@@ -2,8 +2,8 @@ import { redirect } from "next/navigation";
 import { Meters } from "@/components/Meters";
 import Link from "next/link";
 import { setPasswordAction, signOutAction, updateProfileAction } from "@/app/actions";
-import { getMe, getMyPhone, getPlans } from "@/lib/repo";
-import { euros } from "@/lib/time";
+import { getMe, getMyPayments, getMyPhone, getPlans } from "@/lib/repo";
+import { euros, madridDate } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +13,10 @@ export default async function Perfil({ searchParams }: { searchParams: Promise<{
   const sp = await searchParams;
   const me = await getMe();
   if (!me) redirect("/login");
-  const [plans, phone] = await Promise.all([getPlans(), getMyPhone()]);
+  const [plans, phone, pays] = await Promise.all([getPlans(), getMyPhone(), getMyPayments()]);
+  const period = madridDate().slice(0, 8) + "01";
+  const paidNow = pays.find((p) => p.concept === "quota" && p.period === period && p.status === "pagat");
+  const owes = !!me.plan && me.plan.price_cents > 0 && !paidNow;
   return (
     <div className="flex flex-col gap-6">
       <header>
@@ -49,6 +52,34 @@ export default async function Perfil({ searchParams }: { searchParams: Promise<{
           <input name="phone" defaultValue={phone} inputMode="tel" placeholder="Telèfon (WhatsApp)" className="h-11 rounded-xl border border-slate-300 px-3" />
           <button className="h-11 px-4 rounded-xl bg-navy text-white font-semibold">Desar</button>
         </form>
+      </section>
+      <section>
+        <h2 className="font-display font-bold text-2xl uppercase mb-2">Els meus pagaments</h2>
+        {me.plan && me.plan.price_cents > 0 && (
+          <div className={`rounded-2xl p-4 mb-2 flex items-center gap-3 ${owes ? "bg-amber-50" : "bg-emerald-50"}`}>
+            <span className="text-2xl">{owes ? "⏳" : "✅"}</span>
+            <div className="flex-1 text-sm">
+              <div className="font-semibold">{owes ? "Quota d'aquest mes pendent" : "Quota d'aquest mes pagada"}</div>
+              <div className="text-muted">{owes ? "Pots pagar-la al box en efectiu, Bizum o targeta." : `Gràcies! ${euros(paidNow!.amount_cents)}`}</div>
+            </div>
+          </div>
+        )}
+        {pays.length === 0 ? <p className="bg-white rounded-2xl p-4 text-sm text-muted">Encara no hi ha cap pagament.</p> : (
+          <ul className="bg-white rounded-2xl divide-y divide-slate-100">
+            {pays.slice(0, 12).map((p) => (
+              <li key={p.id} className="flex items-center gap-3 px-4 py-3 text-sm">
+                <span className="flex-1">
+                  <span className="block font-semibold">
+                    {p.concept === "quota" && p.period ? `Quota de ${new Intl.DateTimeFormat("ca-ES", { timeZone: "UTC", month: "long" }).format(new Date(p.period + "T12:00:00Z"))}`
+                      : p.concept === "sessio_solta" ? `${p.qty} ${p.qty === 1 ? "sessió solta" : "sessions soltes"}` : p.concept === "personal" ? "Entrenament personal" : p.note ?? "Compra"}
+                  </span>
+                  <span className="block text-xs text-muted">{new Intl.DateTimeFormat("ca-ES", { timeZone: "Europe/Madrid", day: "numeric", month: "short", year: "numeric" }).format(new Date(p.created_at))}</span>
+                </span>
+                <b>{euros(p.amount_cents)}</b>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
       <section id="contrasenya">
         <h2 className="font-display font-bold text-2xl uppercase mb-2">Contrasenya</h2>

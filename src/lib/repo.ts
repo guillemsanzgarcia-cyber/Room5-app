@@ -4,7 +4,7 @@ import { cache } from "react";
 import { CLASS_TYPES, DEMO_USER_ID, PLANS, demo, demoGenerateWeek, demoId } from "./demo";
 import { DEMO_MODE, supabaseServer } from "./supabase";
 import { addDays, madridDate, madridToDate } from "./time";
-import type { Activity, BoardRow, ClassType, ClockIn, Invite, Me, Member, RosterRow, Notice, Plan, Pr, Session, SessionInput, Stats, TemplateRow, Wod } from "./types";
+import type { Activity, BoardRow, ClassType, ClockIn, Invite, Me, Member, PayConcept, PayMethod, Payment, QuotaRow, RosterRow, Notice, Plan, Pr, Session, SessionInput, Stats, TemplateRow, Wod } from "./types";
 
 // ---------------------------------------------------------------- lectura
 
@@ -731,5 +731,139 @@ export async function clockToggle(): Promise<string | null> {
   const { error } = mine
     ? await sb.from("clock_ins").update({ out_at: now }).eq("id", mine.id)
     : await sb.from("clock_ins").insert({});
+  return error ? error.message : null;
+}
+
+// ---------------------------------------------------------------- cobros i caixa
+
+const PAY_COLS = "id, user_id, amount_cents, method, concept, period, qty, status, note, created_at, profile:profiles!payments_user_id_fkey(full_name)";
+type PayRow = Omit<Payment, "name"> & { profile: { full_name: string } | null };
+const toPayment = (r: PayRow): Payment => {
+  const { profile, ...rest } = r;
+  return { ...rest, name: profile?.full_name ?? null };
+};
+
+/** Cobraments entre dues dates (staff) */
+export async function getPayments(from: Date, to: Date): Promise<Payment[]> {
+  if (DEMO_MODE) {
+    return demo().payments
+      .filter((p) => { const t = new Date(p.created_at); return t >= from && t < to; })
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  }
+  const sb = await supabaseServer();
+  const { data } = await sb.from("payments").select(PAY_COLS)
+    .gte("created_at", from.toISOString()).lt("created_at", to.toISOString())
+    .order("created_at", { ascending: false });
+  return ((data ?? []) as unknown as PayRow[]).map(toPayment);
+}
+
+export async function getMyPayments(): Promise<Payment[]> {
+  const me = await getMe();
+  if (!me) return [];
+  if (DEMO_MODE) return demo().payments.filter((p) => p.user_id === me.id && p.status !== "anul·lat").sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const sb = await supabaseServer();
+  const { data } = await sb.from("payments").select(PAY_COLS).eq("user_id", me.id).neq("status", "anul·lat")
+    .order("created_at", { ascending: false }).limit(24);
+  return ((data ?? []) as unknown as PayRow[]).map(toPayment);
+}
+
+/** Quotes d'un mes: qui ha pagat i qui no (period = "YYYY-MM-01") */
+export async function getQuotas(period: string): Promise<QuotaRow[]> {
+  const [members, plans] = await Promise.all([getMembers(), getPlans()]);
+  let paid: Payment[], disc: { user_id: string; pct: number }[];
+  if (DEMO_MODE) {
+    const d = demo();
+    paid = d.payments.filter((p) => p.concept === "quota" && p.period === period && p.status === "pagat");
+    disc = d.discounts.filter((x) => x.period === period);
+  } else {
+    const sb = await supabaseServer();
+    const [a, b] = await Promise.all([
+      sb.from("payments").select(PAY_COLS).eq("concept", "quota").eq("period", period).eq("status", "pagat"),
+      sb.from("discounts").select("user_id, pct").eq("period", period),
+    ]);
+    paid = ((a.data ?? []) as unknown as PayRow[]).map(toPayment);
+    disc = b.data ?? [];
+  }
+  return members
+    .filter((m) => m.active && m.plan_id)
+    .map((m) => {
+      const plan = plans.find((p) => p.id === m.plan_id);
+      if (!plan || plan.price_cents <= 0) return null;
+      const pct = disc.find((x) => x.user_id === m.id)?.pct ?? 0;
+      return {
+        user_id: m.id, name: m.full_name, phone: m.phone ?? null, plan_id: plan.id, plan_name: plan.name,
+        price_cents: plan.price_cents, pct, due_cents: Math.round((plan.price_cents * (100 - pct)) / 100),
+        paid: paid.find((p) => p.user_id === m.id) ?? null,
+      };
+    })
+    .filter((x): x is QuotaRow => x !== null)
+    .sort((a, b) => Number(!!a.paid) - Number(!!b.paid) || a.name.localeCompare(b.name));
+}
+
+export async function chargeQuota(userId: string, period: string, method: PayMethod, amount: number): Promise<string | null> {
+  if (DEMO_MODE) {
+    const d = demo();
+    if (d.payments.some((p) => p.user_id === userId && p.concept === "quota" && p.period === period && p.status === "pagat")) return "Aquesta quota ja està pagada";
+    const m = d.members.find((x) => x.id === userId);
+    d.payments.push({ id: `pay${Date.now()}`, user_id: userId, name: m?.full_name ?? null, amount_cents: amount, method, concept: "quota", period, qty: 1, status: "pagat", note: null, created_at: new Date().toISOString() });
+    return null;
+  }
+  const sb = await supabaseServer();
+  const { error } = await sb.from("payments").insert({ user_id: userId, amount_cents: amount, method, concept: "quota", period });
+  if (error?.code === "23505") return "Aquesta quota ja està pagada";
+  return error ? error.message : null;
+}
+
+export async function sellSessions(userId: string, qty: number, method: PayMethod): Promise<string | null> {
+  if (DEMO_MODE) {
+    const d = demo();
+    const m = d.members.find((x) => x.id === userId);
+    if (!m) return "Soci no trobat";
+    m.extra_credits += qty;
+    d.payments.push({ id: `pay${Date.now()}`, user_id: userId, name: m.full_name, amount_cents: qty * 1200, method, concept: "sessio_solta", period: null, qty, status: "pagat", note: null, created_at: new Date().toISOString() });
+    return null;
+  }
+  const sb = await supabaseServer();
+  const { error } = await sb.rpc("sell_sessions", { p_user: userId, p_qty: qty, p_method: method });
+  return error ? error.message : null;
+}
+
+export async function addSale(i: { user_id: string | null; amount_cents: number; method: PayMethod; concept: PayConcept; note: string | null }): Promise<string | null> {
+  if (!(i.amount_cents > 0)) return "Import no vàlid";
+  if (DEMO_MODE) {
+    const d = demo();
+    d.payments.push({ id: `pay${Date.now()}`, ...i, name: d.members.find((m) => m.id === i.user_id)?.full_name ?? null, period: null, qty: 1, status: "pagat", created_at: new Date().toISOString() });
+    return null;
+  }
+  const sb = await supabaseServer();
+  const { error } = await sb.from("payments").insert(i);
+  return error ? error.message : null;
+}
+
+export async function voidPayment(id: string): Promise<string | null> {
+  if (DEMO_MODE) {
+    const d = demo();
+    const p = d.payments.find((x) => x.id === id && x.status === "pagat");
+    if (!p) return "Cobrament no trobat";
+    p.status = "anul·lat";
+    if (p.concept === "sessio_solta" && p.user_id) { const m = d.members.find((x) => x.id === p.user_id); if (m) m.extra_credits = Math.max(0, m.extra_credits - p.qty); }
+    return null;
+  }
+  const sb = await supabaseServer();
+  const { error } = await sb.rpc("void_payment", { p_id: id });
+  return error ? error.message : null;
+}
+
+/** Promo «porta un amic»: 50 % de la quota del mes per als dos */
+export async function addFriendPromo(a: string, b: string, period: string): Promise<string | null> {
+  if (a === b) return "Tria dues persones diferents";
+  const rows = [a, b].map((user_id) => ({ user_id, period, pct: 50, reason: "Porta un amic" }));
+  if (DEMO_MODE) {
+    const d = demo();
+    d.discounts = d.discounts.filter((x) => !(x.period === period && (x.user_id === a || x.user_id === b))).concat(rows);
+    return null;
+  }
+  const sb = await supabaseServer();
+  const { error } = await sb.from("discounts").upsert(rows, { onConflict: "user_id,period" });
   return error ? error.message : null;
 }

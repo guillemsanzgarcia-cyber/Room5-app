@@ -356,3 +356,47 @@ export async function setPasswordAction(form: FormData) {
   }
   redirect(`/perfil?${err ? "pwerror=" + encodeURIComponent(err) : "pwok=1"}#contrasenya`);
 }
+
+// ---------------------------------------------------------------- caixa
+
+type Method = "efectiu" | "bizum" | "targeta" | "domiciliacio" | "transferencia";
+const METHODS: Method[] = ["efectiu", "bizum", "targeta", "domiciliacio", "transferencia"];
+const okMethod = (m: string): m is Method => (METHODS as string[]).includes(m);
+
+export async function chargeQuotaAction(userId: string, period: string, method: string, amount: number): Promise<ActionResult> {
+  await requireStaff();
+  if (!okMethod(method)) return { ok: false, message: "Forma de pagament no vàlida" };
+  const err = await repo.chargeQuota(userId, period, method, amount);
+  revalidatePath("/", "layout");
+  return err ? { ok: false, message: err } : { ok: true, message: "Quota cobrada ✔" };
+}
+
+export async function sellSessionsAction(userId: string, qty: number, method: string): Promise<ActionResult> {
+  await requireStaff();
+  if (!okMethod(method)) return { ok: false, message: "Forma de pagament no vàlida" };
+  const err = await repo.sellSessions(userId, qty, method);
+  revalidatePath("/", "layout");
+  return err ? { ok: false, message: err } : { ok: true, message: `${qty} ${qty === 1 ? "sessió solta venuda" : "sessions soltes venudes"} ✔` };
+}
+
+export async function addSaleAction(i: { user_id: string | null; euros: number; method: string; concept: "personal" | "botiga" | "altres"; note: string }): Promise<ActionResult> {
+  await requireStaff();
+  if (!okMethod(i.method)) return { ok: false, message: "Forma de pagament no vàlida" };
+  const err = await repo.addSale({ user_id: i.user_id, amount_cents: Math.round(i.euros * 100), method: i.method, concept: i.concept, note: i.note.trim() || null });
+  revalidatePath("/", "layout");
+  return err ? { ok: false, message: err } : { ok: true, message: "Cobrament apuntat ✔" };
+}
+
+export async function voidPaymentAction(id: string): Promise<ActionResult> {
+  await requireStaff();
+  const err = await repo.voidPayment(id);
+  revalidatePath("/", "layout");
+  return err ? { ok: false, message: err } : { ok: true, message: "Cobrament anul·lat" };
+}
+
+export async function friendPromoAction(a: string, b: string, period: string): Promise<ActionResult> {
+  await requireStaff();
+  const err = await repo.addFriendPromo(a, b, period);
+  revalidatePath("/", "layout");
+  return err ? { ok: false, message: err } : { ok: true, message: "Promo aplicada: 50 % aquest mes per als dos 🎉" };
+}
