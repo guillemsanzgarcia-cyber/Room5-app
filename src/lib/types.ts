@@ -116,3 +116,17 @@ export type QuotaRow = {
   due_cents: number;
   paid: Payment | null;
 };
+
+export type AdminStats = {
+  incomeByMonth: { period: string; cents: number }[];          // últims 6 mesos
+  incomeByConcept: { concept: string; cents: number }[];       // mes actual
+  incomeByMethod: { method: string; cents: number }[];         // mes actual
+  weeks: { monday: string; booked: number; capacity: number }[]; // últimes 8 setmanes (classes dirigides)
+  openWeeks: { monday: string; booked: number }[];               // Open Box
+  heat: { weekday: number; hour: number; pct: number; n: number }[]; // ocupació per dia i hora (4 setmanes)
+  byType: { name: string; color: string; pct: number; sessions: number }[];
+  plans: { name: string; members: number; cents: number }[];
+  attendance: { present: number; absent: number; unmarked: number };
+  activeMembers: number;
+  mrrCents: number;
+};

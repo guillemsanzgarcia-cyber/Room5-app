@@ -3,8 +3,8 @@
 import { cache } from "react";
 import { CLASS_TYPES, DEMO_USER_ID, PLANS, demo, demoGenerateWeek, demoId } from "./demo";
 import { DEMO_MODE, supabaseServer } from "./supabase";
-import { addDays, madridDate, madridToDate } from "./time";
-import type { Activity, BoardRow, ClassType, ClockIn, Invite, Me, Member, PayConcept, PayMethod, Payment, QuotaRow, RosterRow, Notice, Plan, Pr, Session, SessionInput, Stats, TemplateRow, Wod } from "./types";
+import { addDays, madridDate, madridToDate, mondayOf } from "./time";
+import type { Activity, AdminStats, BoardRow, ClassType, ClockIn, Invite, Me, Member, PayConcept, PayMethod, Payment, QuotaRow, RosterRow, Notice, Plan, Pr, Session, SessionInput, Stats, TemplateRow, Wod } from "./types";
 
 // ---------------------------------------------------------------- lectura
 
@@ -866,4 +866,111 @@ export async function addFriendPromo(a: string, b: string, period: string): Prom
   const sb = await supabaseServer();
   const { error } = await sb.from("discounts").upsert(rows, { onConflict: "user_id,period" });
   return error ? error.message : null;
+}
+
+// ---------------------------------------------------------------- estadístiques (staff)
+
+/** Supabase torna com a màxim 1000 files per consulta: les anem demanant per pàgines */
+async function fetchAll<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown }>): Promise<T[]> {
+  const out: T[] = [];
+  for (let i = 0; i < 20; i++) {
+    const { data } = await page(i * 1000, i * 1000 + 999);
+    const rows = (data ?? []) as T[];
+    out.push(...rows);
+    if (rows.length < 1000) break;
+  }
+  return out;
+}
+
+export async function getAdminStats(): Promise<AdminStats> {
+  const today = madridDate();
+  const thisMonday = mondayOf(today);
+  const firstMonday = addDays(thisMonday, -49);              // 8 setmanes (inclosa l'actual)
+  const heatFrom = addDays(today, -28);
+  const monthStart = today.slice(0, 8) + "01";
+  const months: string[] = [];
+  for (let i = 5; i >= 0; i--) {
+    const [y, m] = monthStart.split("-").map(Number);
+    months.push(new Date(Date.UTC(y, m - 1 - i, 1)).toISOString().slice(0, 10));
+  }
+  const nowIso = new Date().toISOString();
+
+  // sessions passades de les últimes 8 setmanes amb places ocupades
+  type S = { starts_at: string; class_type_id: string; capacity: number; booked: number };
+  let sessions: S[];
+  const attendance = { present: 0, absent: 0, unmarked: 0 };
+  const [members, plans, payments] = await Promise.all([
+    getMembers(), getPlans(), getPayments(madridToDate(months[0], "00:00"), new Date(Date.now() + 86400_000)),
+  ]);
+  if (DEMO_MODE) {
+    const all = await getSessions(firstMonday, 56);
+    sessions = all.filter((x) => x.starts_at < nowIso).map((x) => ({ starts_at: x.starts_at, class_type_id: x.class_type_id, capacity: x.capacity, booked: x.booked }));
+    const d = demo();
+    for (const b of d.bookings) {
+      if (b.status === "cancel·lada") continue;
+      if (b.attended === true) attendance.present++; else if (b.attended === false) attendance.absent++; else attendance.unmarked++;
+    }
+  } else {
+    const sb = await supabaseServer();
+    const from = madridToDate(firstMonday, "00:00").toISOString();
+    const [ses, counts, att] = await Promise.all([
+      fetchAll<{ id: string; starts_at: string; class_type_id: string; capacity: number }>((a, b) =>
+        sb.from("sessions").select("id, starts_at, class_type_id, capacity").eq("cancelled", false).gte("starts_at", from).lt("starts_at", nowIso).order("starts_at").range(a, b)),
+      fetchAll<{ session_id: string; booked: number }>((a, b) =>
+        sb.rpc("session_counts", { p_from: from, p_to: nowIso }).range(a, b)),
+      fetchAll<{ attended: boolean | null }>((a, b) =>
+        sb.from("bookings").select("attended, session:sessions!inner(starts_at)").neq("status", "cancel·lada")
+          .gte("session.starts_at", madridToDate(addDays(today, -30), "00:00").toISOString()).lt("session.starts_at", nowIso).range(a, b)),
+    ]);
+    const cm = new Map(counts.map((c) => [c.session_id, c.booked]));
+    sessions = ses.map((x) => ({ ...x, booked: cm.get(x.id) ?? 0 }));
+    for (const b of att) { if (b.attended === true) attendance.present++; else if (b.attended === false) attendance.absent++; else attendance.unmarked++; }
+  }
+  const types = await getClassTypes();
+  const kindOf = (id: string) => types.find((t) => t.id === id)?.kind ?? "dirigida";
+
+  // setmanes
+  const weeks = Array.from({ length: 8 }, (_, i) => ({ monday: addDays(firstMonday, i * 7), booked: 0, capacity: 0 }));
+  const openWeeks = weeks.map((w) => ({ monday: w.monday, booked: 0 }));
+  const heatMap = new Map<string, { b: number; c: number; n: number }>();
+  const typeMap = new Map<string, { b: number; c: number; n: number }>();
+  for (const x of sessions) {
+    const day = madridDate(new Date(x.starts_at));
+    const wi = Math.floor((new Date(mondayOf(day) + "T12:00:00Z").getTime() - new Date(firstMonday + "T12:00:00Z").getTime()) / (7 * 86400_000));
+    if (wi < 0 || wi > 7) continue;
+    if (kindOf(x.class_type_id) === "lliure") { openWeeks[wi].booked += x.booked; continue; }
+    weeks[wi].booked += x.booked; weeks[wi].capacity += x.capacity;
+    const t = typeMap.get(x.class_type_id) ?? { b: 0, c: 0, n: 0 };
+    t.b += x.booked; t.c += x.capacity; t.n++; typeMap.set(x.class_type_id, t);
+    if (day >= heatFrom) {
+      const wd = ((new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7) + 1;
+      const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", hour: "2-digit", hour12: false }).format(new Date(x.starts_at)));
+      const k = `${wd}-${hour}`;
+      const h = heatMap.get(k) ?? { b: 0, c: 0, n: 0 };
+      h.b += x.booked; h.c += x.capacity; h.n++; heatMap.set(k, h);
+    }
+  }
+
+  const paid = payments.filter((p) => p.status === "pagat");
+  const monthOf = (iso: string) => madridDate(new Date(iso)).slice(0, 8) + "01";
+  const sumBy = <K extends string>(list: typeof paid, key: (p: (typeof paid)[number]) => K) => {
+    const m = new Map<K, number>();
+    for (const p of list) m.set(key(p), (m.get(key(p)) ?? 0) + p.amount_cents);
+    return [...m.entries()].sort((a, b) => b[1] - a[1]);
+  };
+  const thisMonth = paid.filter((p) => monthOf(p.created_at) === monthStart);
+  const active = members.filter((m) => m.active);
+
+  return {
+    incomeByMonth: months.map((period) => ({ period, cents: paid.filter((p) => monthOf(p.created_at) === period).reduce((a, p) => a + p.amount_cents, 0) })),
+    incomeByConcept: sumBy(thisMonth, (p) => p.concept).map(([concept, cents]) => ({ concept, cents })),
+    incomeByMethod: sumBy(thisMonth, (p) => p.method).map(([method, cents]) => ({ method, cents })),
+    weeks, openWeeks,
+    heat: [...heatMap.entries()].map(([k, v]) => { const [wd, h] = k.split("-").map(Number); return { weekday: wd, hour: h, pct: v.c ? Math.round((v.b / v.c) * 100) : 0, n: v.n }; }),
+    byType: [...typeMap.entries()].map(([id, v]) => { const t = types.find((x) => x.id === id); return { name: t?.name ?? id, color: t?.color ?? "#999", pct: v.c ? Math.round((v.b / v.c) * 100) : 0, sessions: v.n }; }).sort((a, b) => b.pct - a.pct),
+    plans: plans.map((p) => { const n = active.filter((m) => m.plan_id === p.id).length; return { name: p.name, members: n, cents: n * p.price_cents }; }).filter((p) => p.members > 0).sort((a, b) => b.members - a.members),
+    attendance,
+    activeMembers: active.length,
+    mrrCents: active.reduce((a, m) => a + (plans.find((p) => p.id === m.plan_id)?.price_cents ?? 0), 0),
+  };
 }

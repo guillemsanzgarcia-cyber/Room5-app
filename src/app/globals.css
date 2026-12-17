@@ -33,3 +33,6 @@ button { cursor: pointer; }
 .r5-splash-logo { animation: r5-pop .5s cubic-bezier(.2,.9,.3,1.2) both; }
 .r5-splash-bar { animation: r5-bar .45s ease-out both; }
 @media (prefers-reduced-motion: reduce) { .r5-splash-logo, .r5-splash-bar { animation: none; } }
+
+/* Gestió: pàgines més amples a l'ordinador */
+.page:has(.admin-wide) { max-width: 76rem; }

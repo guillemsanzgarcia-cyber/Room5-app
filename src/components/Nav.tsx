@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOutAction } from "@/app/actions";
+import { ADMIN_SECTIONS } from "@/lib/adminNav";
 
 const ICONS: Record<string, string> = {
   home: "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z",
@@ -30,15 +31,20 @@ function Icon({ d, className }: { d: string; className?: string }) {
 export function Nav({ isStaff, name }: { isStaff: boolean; name: string }) {
   const path = usePathname();
   const coach = { href: "/entrenador", label: "Entrenador", icon: "coach" };
-  const tabs = isStaff ? [...TABS, coach, { href: "/admin", label: "Admin", icon: "admin" }] : TABS;
+  const tabs = TABS;
   // Al mòbil: Inici, Reserves, WOD, Entrenador, Perfil (l'Admin complet s'obre des d'Entrenador)
   const mobileTabs = isStaff ? [TABS[0], TABS[1], TABS[2], coach, TABS[3]] : TABS;
   const active = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
+  const adminActive = (href: string) => {
+    const best = ADMIN_SECTIONS.flatMap((s) => [s.href, ...s.match]).filter((h) => (h === "/admin" ? path === "/admin" : path.startsWith(h))).sort((a, b) => b.length - a.length)[0];
+    const sec = ADMIN_SECTIONS.find((s) => s.href === href);
+    return !!best && !!sec && (sec.href === best || sec.match.includes(best));
+  };
 
   return (
     <>
       {/* Ordinador i tauleta gran: barra lateral */}
-      <aside className="hidden md:flex w-60 shrink-0 flex-col gap-1 bg-navy text-white px-4 py-6 sticky top-0 h-dvh">
+      <aside className="hidden md:flex w-60 shrink-0 flex-col gap-1 bg-navy text-white px-4 py-6 sticky top-0 h-dvh overflow-y-auto no-scrollbar">
         <div className="flex items-center gap-3 px-2 pb-6">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/escut.png" alt="" width={48} height={48} className="w-12 h-12" />
@@ -53,6 +59,17 @@ export function Nav({ isStaff, name }: { isStaff: boolean; name: string }) {
             <Icon d={ICONS[t.icon]} />{t.label}
           </Link>
         ))}
+        {isStaff && (
+          <>
+            <div className="mt-5 mb-1 px-3 text-[11px] font-bold uppercase tracking-widest text-soft/70">Gestió</div>
+            {ADMIN_SECTIONS.map((t) => (
+              <Link key={t.id} href={t.href}
+                className={`flex items-center gap-3 h-10 px-3 rounded-xl font-semibold text-[15px] ${adminActive(t.href) ? "bg-white text-navy" : "text-soft hover:bg-navy-2"}`}>
+                <Icon d={t.icon} />{t.label}
+              </Link>
+            ))}
+          </>
+        )}
         <div className="flex-1" />
         <div className="text-xs text-soft px-2">{name}</div>
         <form action={signOutAction}><button className="text-xs text-soft underline px-2">Tancar sessió</button></form>
